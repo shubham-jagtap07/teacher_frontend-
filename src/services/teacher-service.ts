@@ -29,6 +29,18 @@ export interface TeacherResponseDto {
   role?: string;
   branchNames?: string[];
   profilePicture?: string; // Add profile picture to response
+  teacherId?: string;
+  
+  // Add fees related fields
+  fees?: number;
+  remainingAmount?: number;
+  paid?: number;
+  
+  // Add additional fields
+  education?: string;
+  markshit?: string;
+  invoice?: string;
+  paymentType?: string;
 }
 
 export async function getTeacherById(id: number): Promise<TeacherResponseDto> {
@@ -66,5 +78,33 @@ export async function createTeacherWithImages(
 
 export async function updateTeacher(id: number, data: TeacherRequestsDto): Promise<TeacherResponseDto> {
   const res = await apiClient.put<TeacherResponseDto>(`/teachers/${id}`, data);
+  return res.data;
+}
+
+export async function updateTeacherWithImages(
+  id: number,
+  data: TeacherRequestsDto,
+  options: {
+    addharImage?: File | null;
+    markshitImage?: File | null;
+    profilePicture?: File | null;
+  }
+): Promise<TeacherResponseDto> {
+  const fd = new FormData();
+  
+  fd.append('data', new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  if (options.addharImage) fd.append('addharImage', options.addharImage);
+  if (options.markshitImage) fd.append('markshitImage', options.markshitImage);
+  if (options.profilePicture) fd.append('profilePicture', options.profilePicture);
+  
+  const res = await apiClient.put<TeacherResponseDto>(
+    `/teachers/${id}/images`,
+    fd,
+    {
+      headers: { 
+        'Content-Type': 'multipart/form-data',
+      },
+    }
+  );
   return res.data;
 }

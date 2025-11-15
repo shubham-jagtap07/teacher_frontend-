@@ -26,11 +26,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import apiClient from '@/services/api';
 import Swal from 'sweetalert2';
 import { LoadingButton } from '@/components/core/loading-button';
-import { Button, Stack } from '@mui/material';
-import { createTeacherWithImages, deleteTeacher as deleteTeacherApi } from '@/services/teacher-service';
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack } from '@mui/material';
+import { createTeacherWithImages, deleteTeacher as deleteTeacherApi, getTeacherById, updateTeacher, updateTeacherWithImages } from '@/services/teacher-service';
 import Link from 'next/link';
 
 const schema = zod.object({
+  teacherId: zod.string().optional(),
   firstName: zod.string().min(1, { message: 'First name is required' }),
   lastName: zod.string().min(1, { message: 'Last name is required' }),
   email: zod.string().min(1, { message: 'Email is required' }).email(),
@@ -39,7 +40,8 @@ const schema = zod.object({
   education: zod.string().min(1, { message: 'Education is required' }),
   marksheet: zod.string().optional(),
   role: zod.enum(['TEACHER']), // Changed to match backend enum
-  amountPaid: zod.number().min(0, { message: 'Amount paid must be a positive number' }),
+  fees: zod.number().min(0, { message: 'Fees must be a positive number' }).optional(),
+  amountPaid: zod.number().min(0, { message: 'Amount paid must be a positive number' }).optional(),
   invoice: zod.string().optional(),
   paymentType: zod.enum(['cash', 'card', 'online', 'cheque']),
 });
@@ -47,6 +49,7 @@ const schema = zod.object({
 type Values = zod.infer<typeof schema>;
 
 const defaultValues = {
+  teacherId: '',
   firstName: '',
   lastName: '',
   email: '',
@@ -55,7 +58,8 @@ const defaultValues = {
   education: '',
   marksheet: '',
   role: 'TEACHER' as const, // Changed to match backend
-  amountPaid: 0,
+  fees: undefined,
+  amountPaid: undefined,
   invoice: '',
   paymentType: 'cash' as const,
 };
@@ -69,16 +73,77 @@ export function AddTeacherForm(): React.JSX.Element {
   const [profilePictureFile, setProfilePictureFile] = React.useState<File | null>(null);
   const [profilePicturePreview, setProfilePicturePreview] = React.useState<string | null>(null);
   const [deletingId, setDeletingId] = React.useState<number | null>(null);
+  const [remainingAmount, setRemainingAmount] = React.useState<number | undefined>(undefined); // State for remaining amount
+  
+  // State for edit dialog
+  const [editDialogOpen, setEditDialogOpen] = React.useState(false);
+  const [editingTeacher, setEditingTeacher] = React.useState<any>(null);
+  const [editBranches, setEditBranches] = React.useState<string[]>(['']);
+  
+  // State for edit form images
+  const [editAadharFile, setEditAadharFile] = React.useState<File | null>(null);
+  const [editMarksheetFile, setEditMarksheetFile] = React.useState<File | null>(null);
+  const [editProfilePictureFile, setEditProfilePictureFile] = React.useState<File | null>(null);
+  const [editProfilePicturePreview, setEditProfilePicturePreview] = React.useState<string | null>(null);
+  
+  // State for image preview modal
+  const [imagePreviewOpen, setImagePreviewOpen] = React.useState(false);
+  const [previewImageUrl, setPreviewImageUrl] = React.useState<string | null>(null);
 
   const {
     control,
     handleSubmit,
+    watch,
     reset,
     formState: { errors },
   } = useForm<Values>({
     defaultValues,
     resolver: zodResolver(schema) as any // Type assertion to avoid resolver type issues
   });
+  
+  // Form for edit dialog
+  const {
+    control: editControl,
+    handleSubmit: handleEditSubmit,
+    watch: editWatch,
+    setValue: setEditValue,
+    formState: { errors: editErrors },
+  } = useForm<Values>({
+    defaultValues,
+    resolver: zodResolver(schema) as any
+  });
+
+  // Watch fees and amountPaid to calculate remaining amount
+  const fees = watch('fees');
+  const amountPaid = watch('amountPaid');
+  
+  // Watch edit form values
+  const editFees = editWatch('fees');
+  const editAmountPaid = editWatch('amountPaid');
+  const [editRemainingAmount, setEditRemainingAmount] = React.useState<number | undefined>(undefined);
+
+  React.useEffect(() => {
+    if (fees !== undefined && amountPaid !== undefined) {
+      const remaining = Math.max(0, fees - amountPaid);
+      setRemainingAmount(remaining);
+    } else if (fees !== undefined) {
+      setRemainingAmount(fees);
+    } else {
+      setRemainingAmount(undefined);
+    }
+  }, [fees, amountPaid]);
+  
+  // Calculate remaining amount for edit form
+  React.useEffect(() => {
+    if (editFees !== undefined && editAmountPaid !== undefined) {
+      const remaining = Math.max(0, editFees - editAmountPaid);
+      setEditRemainingAmount(remaining);
+    } else if (editFees !== undefined) {
+      setEditRemainingAmount(editFees);
+    } else {
+      setEditRemainingAmount(undefined);
+    }
+  }, [editFees, editAmountPaid]);
 
   // Handle profile picture preview
   React.useEffect(() => {
@@ -92,7 +157,22 @@ export function AddTeacherForm(): React.JSX.Element {
       setProfilePicturePreview(null);
     }
   }, [profilePictureFile]);
-
+  
+  // Handle edit profile picture preview
+  React.useEffect(() => {
+    if (editProfilePictureFile) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setEditProfilePicturePreview(reader.result as string);
+      };
+      reader.readAsDataURL(editProfilePictureFile);
+    } else if (editingTeacher?.profilePicture) {
+      setEditProfilePicturePreview(editingTeacher.profilePicture);
+    } else {
+      setEditProfilePicturePreview(null);
+    }
+  }, [editProfilePictureFile, editingTeacher?.profilePicture]);
+  
   const onSubmit = React.useCallback(
     async (data: Values): Promise<void> => {
       if (isSubmitting) return; // guard against double submissions
@@ -119,12 +199,14 @@ export function AddTeacherForm(): React.JSX.Element {
         
         // Prepare data to match backend TeacherRequests DTO
         const requestData = {
+          teacherId: data.teacherId || undefined,
           firstName: data.firstName,
           lastName: data.lastName,
           email: data.email,
           password: data.password,
           paymentType: data.paymentType,
           branchName: branches.filter(branch => branch.trim() !== ''), // Filter out empty branches
+          fees: data.fees, // Add fees to request data
           paid: data.amountPaid, // Changed from amountPaid to paid to match backend
           education: data.education,
           markshit: data.marksheet, // Changed from marksheet to markshit to match backend
@@ -163,6 +245,7 @@ export function AddTeacherForm(): React.JSX.Element {
         setMarksheetFile(null);
         setProfilePictureFile(null);
         setProfilePicturePreview(null);
+        setRemainingAmount(undefined); // Reset remaining amount
       } catch (error) {
         console.error('Error adding teacher:', error);
         // Show error popup
@@ -201,7 +284,177 @@ export function AddTeacherForm(): React.JSX.Element {
       setDeletingId(null);
     }
   }, []);
+  
+  // Handle edit button click
+  const handleEditClick = async (teacher: any) => {
+    setEditingTeacher(teacher);
+    setEditBranches(teacher.branchNames && teacher.branchNames.length > 0 ? teacher.branchNames : ['']);
+    
+    // Reset image states
+    setEditAadharFile(null);
+    setEditMarksheetFile(null);
+    setEditProfilePictureFile(null);
+    setEditProfilePicturePreview(null);
+    
+    try {
+      // Fetch the latest teacher data from the backend
+      const teacherData = await getTeacherById(teacher.id);
+      
+      // Set form values for edit dialog with fresh data
+      setEditValue('teacherId', teacherData.teacherId || '');
+      setEditValue('firstName', teacherData.firstName || '');
+      setEditValue('lastName', teacherData.lastName || '');
+      setEditValue('email', teacherData.email || '');
+      setEditValue('password', ''); // Don't prefill password for security
+      setEditValue('education', teacherData.education || '');
+      setEditValue('marksheet', teacherData.markshit || ''); // Note: backend uses 'markshit' but frontend uses 'marksheet'
+      setEditValue('invoice', teacherData.invoice || '');
+      setEditValue('fees', teacherData.fees || undefined);
+      setEditValue('amountPaid', 0); // Initialize with 0 for new payment
+      setEditValue('paymentType', teacherData.paymentType as 'cash' | 'card' | 'online' | 'cheque' || 'cash');
+      
+      // Set initial remaining amount
+      const initialFees = teacherData.fees || undefined;
+      const currentPaid = teacherData.paid || undefined;
+      if (initialFees !== undefined && currentPaid !== undefined) {
+        setEditRemainingAmount(Math.max(0, initialFees - currentPaid));
+      } else if (initialFees !== undefined) {
+        setEditRemainingAmount(initialFees);
+      } else {
+        setEditRemainingAmount(undefined);
+      }
+      
+      setEditDialogOpen(true);
+    } catch (error) {
+      console.error('Error fetching teacher data:', error);
+      // Still open the dialog with the existing data
+      setEditValue('teacherId', teacher.teacherId || '');
+      setEditValue('firstName', teacher.firstName || '');
+      setEditValue('lastName', teacher.lastName || '');
+      setEditValue('email', teacher.email || '');
+      setEditValue('password', ''); // Don't prefill password for security
+      setEditValue('education', teacher.education || '');
+      setEditValue('marksheet', teacher.marksheet || ''); // Note: frontend uses 'marksheet'
+      setEditValue('invoice', teacher.invoice || '');
+      setEditValue('fees', teacher.fees || undefined);
+      setEditValue('amountPaid', 0); // Initialize with 0 for new payment
+      setEditValue('paymentType', teacher.paymentType || 'cash');
+      
+      // Set initial remaining amount
+      const initialFees = teacher.fees || undefined;
+      const currentPaid = teacher.paid || undefined;
+      if (initialFees !== undefined && currentPaid !== undefined) {
+        setEditRemainingAmount(Math.max(0, initialFees - currentPaid));
+      } else if (initialFees !== undefined) {
+        setEditRemainingAmount(initialFees);
+      } else {
+        setEditRemainingAmount(undefined);
+      }
+      
+      setEditDialogOpen(true);
+    }
+  };
+  
+  // Handle edit form submission
+  const handleEditSubmitForm = React.useCallback(
+    async (data: Values): Promise<void> => {
+      if (!editingTeacher) return;
+      
+      try {
+        // Calculate new values
+        const currentFees = data.fees ?? editingTeacher.fees ?? 0;
+        const currentPaid = editingTeacher.paid ?? 0;
+        const newPayment = data.amountPaid ?? 0;
+        const totalPaid = currentPaid + newPayment;
+        const remaining = Math.max(0, currentFees - totalPaid);
+        
+        // Prepare data for update
+        const updateData = {
+          teacherId: data.teacherId || undefined,
+          firstName: data.firstName,
+          lastName: data.lastName,
+          email: data.email,
+          password: data.password,
+          education: data.education,
+          markshit: data.marksheet,
+          invoice: data.invoice,
+          branchName: editBranches.filter(branch => branch.trim() !== ''),
+          fees: data.fees,
+          paid: newPayment, // Only send the new payment amount
+          paymentType: data.paymentType,
+          profilePicture: editingTeacher.profilePicture || '',
+        };
+        
+        // Update teacher with images if any image is provided, otherwise use regular update
+        let updatedTeacher;
+        if (editAadharFile || editMarksheetFile || editProfilePictureFile) {
+          updatedTeacher = await updateTeacherWithImages(editingTeacher.id, updateData, {
+            addharImage: editAadharFile,
+            markshitImage: editMarksheetFile,
+            profilePicture: editProfilePictureFile,
+          });
+        } else {
+          updatedTeacher = await updateTeacher(editingTeacher.id, updateData);
+        }
+        
+        // Update teacher in the list
+        setTeachers(prev => prev.map(t => t.id === editingTeacher.id ? { 
+          ...t, 
+          ...updatedTeacher,
+          paid: totalPaid, // Update the displayed paid amount
+          remainingAmount: remaining // Update the displayed remaining amount
+        } : t));
+        
+        // Close dialog and show success message
+        setEditDialogOpen(false);
+        Swal.fire({
+          title: 'Success!',
+          text: 'Teacher updated successfully!',
+          icon: 'success',
+          confirmButtonText: 'OK'
+        });
+      } catch (error) {
+        console.error('Error updating teacher:', error);
+        Swal.fire({
+          title: 'Error!',
+          text: 'Failed to update teacher. Please try again.',
+          icon: 'error',
+          confirmButtonText: 'OK'
+        });
+      }
+    },
+    [editingTeacher, editBranches, editAadharFile, editMarksheetFile, editProfilePictureFile]
+  );
+  
+  // Handle edit branch management
+  const handleAddEditBranch = () => {
+    setEditBranches(prev => [...prev, '']);
+  };
 
+  const handleEditBranchChange = (index: number, value: string) => {
+    const newBranches = [...editBranches];
+    newBranches[index] = value;
+    setEditBranches(newBranches);
+  };
+
+  const handleRemoveEditBranch = (index: number) => {
+    if (editBranches.length <= 1) return;
+    const newBranches = editBranches.filter((_, i) => i !== index);
+    setEditBranches(newBranches);
+  };
+  
+  // Handle image preview
+  const handleImagePreview = (imageUrl: string) => {
+    setPreviewImageUrl(imageUrl);
+    setImagePreviewOpen(true);
+  };
+  
+  // Close image preview
+  const closeImagePreview = () => {
+    setImagePreviewOpen(false);
+    setPreviewImageUrl(null);
+  };
+  
   React.useEffect(() => {
     const getAllTeachers = async () => {
       try {
@@ -260,6 +513,19 @@ export function AddTeacherForm(): React.JSX.Element {
         <Divider />
         <CardContent>
           <Grid container spacing={3}>
+            <Grid size={{ md: 6, xs: 12 }}>
+              <Controller
+                control={control}
+                name="teacherId"
+                render={({ field }) => (
+                  <FormControl error={Boolean(errors.teacherId)} fullWidth>
+                    <InputLabel>Teacher ID (Optional)</InputLabel>
+                    <OutlinedInput {...field} label="Teacher ID (Optional)" />
+                    {errors.teacherId ? <FormHelperText>{errors.teacherId.message}</FormHelperText> : null}
+                  </FormControl>
+                )}
+              />
+            </Grid>
             <Grid size={{ md: 6, xs: 12 }}>
               <Controller
                 control={control}
@@ -357,7 +623,7 @@ export function AddTeacherForm(): React.JSX.Element {
                 )}
               />
             </Grid>
-            <Grid size={{ md: 6, xs: 12 }}>
+            {/* <Grid size={{ md: 6, xs: 12 }}>
               <Controller
                 control={control}
                 name="marksheet"
@@ -369,7 +635,7 @@ export function AddTeacherForm(): React.JSX.Element {
                   </FormControl>
                 )}
               />
-            </Grid>
+            </Grid> */}
             <Grid size={{ md: 6, xs: 12 }}>
               <Controller
                 control={control}
@@ -388,6 +654,28 @@ export function AddTeacherForm(): React.JSX.Element {
             <Grid size={{ md: 6, xs: 12 }}>
               <Controller
                 control={control}
+                name="fees"
+                render={({ field }) => (
+                  <FormControl error={Boolean(errors.fees)} fullWidth>
+                    <InputLabel required>Total Fees (₹)</InputLabel>
+                    <OutlinedInput
+                      {...field}
+                      label="Total Fees (₹)"
+                      onChange={(e) => {
+                        const value = e.target.value === '' ? undefined : Number(e.target.value);
+                        field.onChange(value);
+                      }}
+                      value={field.value ?? ''}
+                      type="number"
+                    />
+                    {errors.fees ? <FormHelperText>{errors.fees.message}</FormHelperText> : null}
+                  </FormControl>
+                )}
+              />
+            </Grid>
+            <Grid size={{ md: 6, xs: 12 }}>
+              <Controller
+                control={control}
                 name="amountPaid"
                 render={({ field }) => (
                   <FormControl error={Boolean(errors.amountPaid)} fullWidth>
@@ -395,7 +683,11 @@ export function AddTeacherForm(): React.JSX.Element {
                     <OutlinedInput
                       {...field}
                       label="Amount Paid (₹)"
-                      onChange={(e) => field.onChange(Number(e.target.value))}
+                      onChange={(e) => {
+                        const value = e.target.value === '' ? undefined : Number(e.target.value);
+                        field.onChange(value);
+                      }}
+                      value={field.value ?? ''}
                       type="number"
                     />
                     {errors.amountPaid ? <FormHelperText>{errors.amountPaid.message}</FormHelperText> : null}
@@ -404,6 +696,18 @@ export function AddTeacherForm(): React.JSX.Element {
               />
             </Grid>
             <Grid size={{ md: 6, xs: 12 }}>
+              <FormControl fullWidth>
+                <TextField
+                  label="Remaining Amount (₹)"
+                  value={remainingAmount !== undefined ? remainingAmount : ''}
+                  InputProps={{
+                    readOnly: true,
+                  }}
+                  variant="outlined"
+                />
+              </FormControl>
+            </Grid>
+            {/* <Grid size={{ md: 6, xs: 12 }}>
               <Controller
                 control={control}
                 name="invoice"
@@ -415,7 +719,7 @@ export function AddTeacherForm(): React.JSX.Element {
                   </FormControl>
                 )}
               />
-            </Grid>
+            </Grid> */}
             <Grid size={{ md: 6, xs: 12 }}>
               <FormControl fullWidth>
                 <InputLabel shrink>Aadhar Image</InputLabel>
@@ -518,33 +822,47 @@ export function AddTeacherForm(): React.JSX.Element {
               <Table sx={{ minWidth: 800 }}>
                 <TableHead>
                   <TableRow>
-                    <TableCell>ID</TableCell>
+                    <TableCell>Teacher ID</TableCell>
                     <TableCell>Profile</TableCell>
                     <TableCell>First Name</TableCell>
                     <TableCell>Last Name</TableCell>
                     <TableCell>Email</TableCell>
                     <TableCell>Role</TableCell>
                     <TableCell>Branch Name</TableCell>
+                    <TableCell>Fees</TableCell>
+                    <TableCell>Paid</TableCell>
+                    <TableCell>Remaining</TableCell>
                     <TableCell>Actions</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {teachers.map((teacher) => (
                     <TableRow key={teacher.id}>
-                      <TableCell>{teacher.id}</TableCell>
+                      <TableCell>{teacher.teacherId || teacher.id}</TableCell>
                       <TableCell>
                         {teacher.profilePicture ? (
-                          <img
-                            src={teacher.profilePicture}
-                            alt="Profile"
-                            style={{
-                              width: '40px',
-                              height: '40px',
-                              borderRadius: '50%',
-                              objectFit: 'cover',
-                              border: '1px solid #ddd',
-                            }}
-                          />
+                          <>
+                            <img
+                              src={teacher.profilePicture}
+                              alt="Profile"
+                              style={{
+                                width: '40px',
+                                height: '40px',
+                                borderRadius: '50%',
+                                objectFit: 'cover',
+                                border: '1px solid #ddd',
+                                cursor: 'pointer',
+                              }}
+                              onClick={() => handleImagePreview(teacher.profilePicture)}
+                            />
+                            <Button 
+                              size="small" 
+                              onClick={() => handleImagePreview(teacher.profilePicture)}
+                              sx={{ ml: 1 }}
+                            >
+                              View
+                            </Button>
+                          </>
                         ) : (
                           <Box
                             sx={{
@@ -577,17 +895,19 @@ export function AddTeacherForm(): React.JSX.Element {
                       <TableCell>{teacher.email}</TableCell>
                       <TableCell>{teacher.role}</TableCell>
                       <TableCell>{teacher.branchNames?.join(', ') || ''}</TableCell>
+                      <TableCell>₹{teacher.fees ?? 0}</TableCell>
+                      <TableCell>₹{teacher.paid ?? 0}</TableCell>
+                      <TableCell>₹{(teacher.remainingAmount ?? 0)}</TableCell>
                       <TableCell>
-                        {/* <Button
-                          component={Link}
-                          href={`/dashboard/teachers/profile?id=${teacher.id}`}
+                        <Button
                           variant="outlined"
                           color="primary"
                           size="small"
+                          onClick={() => handleEditClick(teacher)}
                           sx={{ mr: 1 }}
                         >
-                          View
-                        </Button> */}
+                          Edit
+                        </Button>
                         <Button
                           variant="outlined"
                           color="error"
@@ -606,6 +926,405 @@ export function AddTeacherForm(): React.JSX.Element {
           </CardContent>
         </Card>
       )}
+      
+      {/* Edit Teacher Dialog */}
+      <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle>Edit Teacher</DialogTitle>
+        <DialogContent>
+          {editingTeacher && (
+            <Box sx={{ pt: 2 }}>
+              <Grid container spacing={3}>
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <Controller
+                    control={editControl}
+                    name="teacherId"
+                    render={({ field }) => (
+                      <FormControl error={Boolean(editErrors.teacherId)} fullWidth>
+                        <InputLabel>Teacher ID (Optional)</InputLabel>
+                        <OutlinedInput {...field} label="Teacher ID (Optional)" />
+                        {editErrors.teacherId ? <FormHelperText>{editErrors.teacherId.message}</FormHelperText> : null}
+                      </FormControl>
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <Controller
+                    control={editControl}
+                    name="firstName"
+                    render={({ field }) => (
+                      <FormControl error={Boolean(editErrors.firstName)} fullWidth>
+                        <InputLabel required>First Name</InputLabel>
+                        <OutlinedInput {...field} label="First Name" />
+                        {editErrors.firstName ? <FormHelperText>{editErrors.firstName.message}</FormHelperText> : null}
+                      </FormControl>
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <Controller
+                    control={editControl}
+                    name="lastName"
+                    render={({ field }) => (
+                      <FormControl error={Boolean(editErrors.lastName)} fullWidth>
+                        <InputLabel required>Last Name</InputLabel>
+                        <OutlinedInput {...field} label="Last Name" />
+                        {editErrors.lastName ? <FormHelperText>{editErrors.lastName.message}</FormHelperText> : null}
+                      </FormControl>
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <Controller
+                    control={editControl}
+                    name="email"
+                    render={({ field }) => (
+                      <FormControl error={Boolean(editErrors.email)} fullWidth>
+                        <InputLabel required>Email</InputLabel>
+                        <OutlinedInput {...field} label="Email" type="email" />
+                        {editErrors.email ? <FormHelperText>{editErrors.email.message}</FormHelperText> : null}
+                      </FormControl>
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <Controller
+                    control={editControl}
+                    name="password"
+                    render={({ field }) => (
+                      <FormControl error={Boolean(editErrors.password)} fullWidth>
+                        <InputLabel required>Password</InputLabel>
+                        <OutlinedInput {...field} label="Password" type="password" />
+                        {editErrors.password ? <FormHelperText>{editErrors.password.message}</FormHelperText> : null}
+                      </FormControl>
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ xs: 12 }}>
+                  <Typography variant="subtitle2">Branch Names</Typography>
+                  <Stack spacing={2}>
+                    {editBranches.map((branch, index) => (
+                      <Stack direction="row" key={index} spacing={2}>
+                        <TextField
+                          fullWidth
+                          value={branch}
+                          onChange={(e) => handleEditBranchChange(index, e.target.value)}
+                          placeholder={`Branch ${index + 1}`}
+                        />
+                        {editBranches.length > 1 && (
+                          <Button
+                            variant="outlined"
+                            color="error"
+                            onClick={() => handleRemoveEditBranch(index)}
+                            sx={{ minWidth: 'unset', width: 40, height: 40 }}
+                          >
+                            -
+                          </Button>
+                        )}
+                      </Stack>
+                    ))}
+                    <Button
+                      variant="outlined"
+                      onClick={handleAddEditBranch}
+                      sx={{ alignSelf: 'flex-start' }}
+                    >
+                      + Add Branch
+                    </Button>
+                  </Stack>
+                </Grid>
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <Controller
+                    control={editControl}
+                    name="education"
+                    render={({ field }) => (
+                      <FormControl error={Boolean(editErrors.education)} fullWidth>
+                        <InputLabel required>Education</InputLabel>
+                        <OutlinedInput {...field} label="Education" />
+                        {editErrors.education ? <FormHelperText>{editErrors.education.message}</FormHelperText> : null}
+                      </FormControl>
+                    )}
+                  />
+                </Grid>
+                {/* <Grid size={{ md: 6, xs: 12 }}>
+                  <Controller
+                    control={editControl}
+                    name="marksheet"
+                    render={({ field }) => (
+                      <FormControl error={Boolean(editErrors.marksheet)} fullWidth>
+                        <InputLabel>Marksheet/Certification</InputLabel>
+                        <OutlinedInput {...field} label="Marksheet/Certification" />
+                        {editErrors.marksheet ? <FormHelperText>{editErrors.marksheet.message}</FormHelperText> : null}
+                      </FormControl>
+                    )}
+                  />
+                </Grid> */}
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <Controller
+                    control={editControl}
+                    name="fees"
+                    render={({ field }) => (
+                      <FormControl error={Boolean(editErrors.fees)} fullWidth>
+                        <InputLabel required>Total Fees (₹)</InputLabel>
+                        <OutlinedInput
+                          {...field}
+                          label="Total Fees (₹)"
+                          onChange={(e) => {
+                            const value = e.target.value === '' ? undefined : Number(e.target.value);
+                            field.onChange(value);
+                          }}
+                          value={field.value ?? ''}
+                          type="number"
+                        />
+                        {editErrors.fees ? <FormHelperText>{editErrors.fees.message}</FormHelperText> : null}
+                      </FormControl>
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <Controller
+                    control={editControl}
+                    name="amountPaid"
+                    render={({ field }) => (
+                      <FormControl error={Boolean(editErrors.amountPaid)} fullWidth>
+                        <InputLabel required>Amount Paid (₹)</InputLabel>
+                        <OutlinedInput
+                          {...field}
+                          label="Amount Paid (₹)"
+                          onChange={(e) => {
+                            const value = e.target.value === '' ? undefined : Number(e.target.value);
+                            field.onChange(value);
+                          }}
+                          value={field.value ?? ''}
+                          type="number"
+                        />
+                        {editErrors.amountPaid ? <FormHelperText>{editErrors.amountPaid.message}</FormHelperText> : null}
+                      </FormControl>
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <FormControl fullWidth>
+                    <TextField
+                      label="Remaining Amount (₹)"
+                      value={editRemainingAmount !== undefined ? editRemainingAmount : ''}
+                      InputProps={{
+                        readOnly: true,
+                      }}
+                      variant="outlined"
+                    />
+                  </FormControl>
+                </Grid>
+                {/* <Grid size={{ md: 6, xs: 12 }}>
+                  <Controller
+                    control={editControl}
+                    name="invoice"
+                    render={({ field }) => (
+                      <FormControl error={Boolean(editErrors.invoice)} fullWidth>
+                        <InputLabel>Invoice</InputLabel>
+                        <OutlinedInput {...field} label="Invoice" />
+                        {editErrors.invoice ? <FormHelperText>{editErrors.invoice.message}</FormHelperText> : null}
+                      </FormControl>
+                    )}
+                  />
+                </Grid> */}
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <Controller
+                    control={editControl}
+                    name="paymentType"
+                    render={({ field }) => (
+                      <FormControl error={Boolean(editErrors.paymentType)} fullWidth>
+                        <InputLabel>Payment Type</InputLabel>
+                        <Select {...field} label="Payment Type" value={field.value}>
+                          <MenuItem value="cash">Cash</MenuItem>
+                          <MenuItem value="card">Card</MenuItem>
+                          <MenuItem value="online">Online</MenuItem>
+                          <MenuItem value="cheque">Cheque</MenuItem>
+                        </Select>
+                        {editErrors.paymentType ? <FormHelperText>{editErrors.paymentType.message}</FormHelperText> : null}
+                      </FormControl>
+                    )}
+                  />
+                </Grid>
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <FormControl fullWidth>
+                    <InputLabel shrink>Aadhar Image</InputLabel>
+                    <TextField
+                      type="file"
+                      inputProps={{ accept: 'image/*' }}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        setEditAadharFile(e.target.files?.[0] || null)
+                      }
+                    />
+                  </FormControl>
+                  {editingTeacher?.addharImage && (
+                    <Box mt={2} textAlign="center">
+                      <Typography variant="subtitle2" gutterBottom>
+                        Aadhar Image Preview
+                      </Typography>
+                      <img
+                        src={editingTeacher.addharImage}
+                        alt="Aadhar Preview"
+                        style={{
+                          maxWidth: '200px',
+                          maxHeight: '200px',
+                          border: '1px solid #ddd',
+                          padding: '5px',
+                          objectFit: 'contain',
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => handleImagePreview(editingTeacher.addharImage)}
+                      />
+                      <Box mt={1}>
+                        <Button 
+                          size="small" 
+                          variant="outlined"
+                          onClick={() => handleImagePreview(editingTeacher.addharImage)}
+                        >
+                          View Full Size
+                        </Button>
+                      </Box>
+                    </Box>
+                  )}
+                </Grid>
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <FormControl fullWidth>
+                    <InputLabel shrink>Marksheet Image</InputLabel>
+                    <TextField
+                      type="file"
+                      inputProps={{ accept: 'image/*' }}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        setEditMarksheetFile(e.target.files?.[0] || null)
+                      }
+                    />
+                  </FormControl>
+                  {editingTeacher?.markshitImage && (
+                    <Box mt={2} textAlign="center">
+                      <Typography variant="subtitle2" gutterBottom>
+                        Marksheet Image Preview
+                      </Typography>
+                      <img
+                        src={editingTeacher.markshitImage}
+                        alt="Marksheet Preview"
+                        style={{
+                          maxWidth: '200px',
+                          maxHeight: '200px',
+                          border: '1px solid #ddd',
+                          padding: '5px',
+                          objectFit: 'contain',
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => handleImagePreview(editingTeacher.markshitImage)}
+                      />
+                      <Box mt={1}>
+                        <Button 
+                          size="small" 
+                          variant="outlined"
+                          onClick={() => handleImagePreview(editingTeacher.markshitImage)}
+                        >
+                          View Full Size
+                        </Button>
+                      </Box>
+                    </Box>
+                  )}
+                </Grid>
+                {/* Profile Picture Field */}
+                <Grid size={{ md: 6, xs: 12 }}>
+                  <FormControl fullWidth>
+                    <InputLabel shrink>Profile Picture</InputLabel>
+                    <TextField
+                      type="file"
+                      inputProps={{ accept: 'image/*' }}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        setEditProfilePictureFile(e.target.files?.[0] || null)
+                      }
+                    />
+                  </FormControl>
+                  {/* Profile Picture Preview */}
+                  {(editProfilePicturePreview || editingTeacher?.profilePicture) && (
+                    <Box mt={2} textAlign="center">
+                      <Typography variant="subtitle2" gutterBottom>
+                        Profile Picture Preview
+                      </Typography>
+                      <img
+                        src={editProfilePicturePreview || editingTeacher?.profilePicture}
+                        alt="Profile Preview"
+                        style={{
+                          width: '100px',
+                          height: '100px',
+                          borderRadius: '50%',
+                          border: '1px solid #ddd',
+                          padding: '3px',
+                          objectFit: 'cover',
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => handleImagePreview(editProfilePicturePreview || editingTeacher?.profilePicture)}
+                      />
+                      <Button 
+                        size="small" 
+                        onClick={() => handleImagePreview(editProfilePicturePreview || editingTeacher?.profilePicture)}
+                        sx={{ ml: 1 }}
+                      >
+                        View Full Size
+                      </Button>
+                    </Box>
+                  )}
+                </Grid>
+              </Grid>
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => {
+            setEditDialogOpen(false);
+            // Reset image states when closing dialog
+            setEditAadharFile(null);
+            setEditMarksheetFile(null);
+            setEditProfilePictureFile(null);
+            setEditProfilePicturePreview(null);
+          }}>Cancel</Button>
+          <Button onClick={handleEditSubmit(handleEditSubmitForm)} variant="contained" color="primary">
+            Update Teacher
+          </Button>
+        </DialogActions>
+      </Dialog>
+      
+      {/* Image Preview Modal */}
+      <Dialog 
+        open={imagePreviewOpen} 
+        onClose={closeImagePreview} 
+        maxWidth={false}
+        PaperProps={{
+          style: {
+            backgroundColor: 'transparent',
+            boxShadow: 'none',
+          },
+        }}
+      >
+        <Box sx={{ position: 'relative', padding: 2 }}>
+          {previewImageUrl && (
+            <img
+              src={previewImageUrl}
+              alt="Full size preview"
+              style={{
+                maxWidth: '90vw',
+                maxHeight: '90vh',
+                objectFit: 'contain',
+              }}
+            />
+          )}
+          <Button
+            onClick={closeImagePreview}
+            variant="contained"
+            color="primary"
+            sx={{
+              position: 'absolute',
+              top: 8,
+              right: 8,
+            }}
+          >
+            Close
+          </Button>
+        </Box>
+      </Dialog>
     </Box>
   );
 }
