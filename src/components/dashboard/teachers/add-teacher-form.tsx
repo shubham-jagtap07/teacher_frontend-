@@ -519,8 +519,8 @@ export function AddTeacherForm(): React.JSX.Element {
                 name="teacherId"
                 render={({ field }) => (
                   <FormControl error={Boolean(errors.teacherId)} fullWidth>
-                    <InputLabel>Teacher ID (Optional)</InputLabel>
-                    <OutlinedInput {...field} label="Teacher ID (Optional)" />
+                    <InputLabel>Teacher ID </InputLabel>
+                    <OutlinedInput {...field} label="Teacher ID" />
                     {errors.teacherId ? <FormHelperText>{errors.teacherId.message}</FormHelperText> : null}
                   </FormControl>
                 )}
@@ -1155,33 +1155,15 @@ export function AddTeacherForm(): React.JSX.Element {
                       }
                     />
                   </FormControl>
-                  {editingTeacher?.addharImage && (
+                  {editingTeacher?.aadharImage && (
                     <Box mt={2} textAlign="center">
-                      <Typography variant="subtitle2" gutterBottom>
-                        Aadhar Image Preview
-                      </Typography>
-                      <img
-                        src={editingTeacher.addharImage}
-                        alt="Aadhar Preview"
-                        style={{
-                          maxWidth: '200px',
-                          maxHeight: '200px',
-                          border: '1px solid #ddd',
-                          padding: '5px',
-                          objectFit: 'contain',
-                          cursor: 'pointer',
-                        }}
-                        onClick={() => handleImagePreview(editingTeacher.addharImage)}
-                      />
-                      <Box mt={1}>
-                        <Button 
-                          size="small" 
-                          variant="outlined"
-                          onClick={() => handleImagePreview(editingTeacher.addharImage)}
-                        >
-                          View Full Size
-                        </Button>
-                      </Box>
+                      <Button 
+                        size="small" 
+                        variant="outlined"
+                        onClick={() => handleImagePreview(editingTeacher.aadharImage)}
+                      >
+                        View Aadhar Image
+                      </Button>
                     </Box>
                   )}
                 </Grid>
@@ -1198,31 +1180,13 @@ export function AddTeacherForm(): React.JSX.Element {
                   </FormControl>
                   {editingTeacher?.markshitImage && (
                     <Box mt={2} textAlign="center">
-                      <Typography variant="subtitle2" gutterBottom>
-                        Marksheet Image Preview
-                      </Typography>
-                      <img
-                        src={editingTeacher.markshitImage}
-                        alt="Marksheet Preview"
-                        style={{
-                          maxWidth: '200px',
-                          maxHeight: '200px',
-                          border: '1px solid #ddd',
-                          padding: '5px',
-                          objectFit: 'contain',
-                          cursor: 'pointer',
-                        }}
+                      <Button 
+                        size="small" 
+                        variant="outlined"
                         onClick={() => handleImagePreview(editingTeacher.markshitImage)}
-                      />
-                      <Box mt={1}>
-                        <Button 
-                          size="small" 
-                          variant="outlined"
-                          onClick={() => handleImagePreview(editingTeacher.markshitImage)}
-                        >
-                          View Full Size
-                        </Button>
-                      </Box>
+                      >
+                        View Marksheet Image
+                      </Button>
                     </Box>
                   )}
                 </Grid>
