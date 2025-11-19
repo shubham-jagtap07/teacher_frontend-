@@ -678,7 +678,7 @@ export function StudentEnrollmentForm(): React.JSX.Element {
             </Grid>
             
             {/* Country Dropdown */}
-            <Grid size={{ md: 4, xs: 12 }}>
+            {/* <Grid size={{ md: 4, xs: 12 }}>
               <Controller
                 control={control}
                 name="country"
@@ -703,10 +703,10 @@ export function StudentEnrollmentForm(): React.JSX.Element {
                   </FormControl>
                 )}
               />
-            </Grid>
+            </Grid> */}
             
             {/* State Dropdown */}
-            <Grid size={{ md: 4, xs: 12 }}>
+            {/* <Grid size={{ md: 4, xs: 12 }}>
               <Controller
                 control={control}
                 name="state"
@@ -732,10 +732,10 @@ export function StudentEnrollmentForm(): React.JSX.Element {
                   </FormControl>
                 )}
               />
-            </Grid>
+            </Grid> */}
             
             {/* District Dropdown */}
-            <Grid size={{ md: 4, xs: 12 }}>
+            {/* <Grid size={{ md: 4, xs: 12 }}>
               <Controller
                 control={control}
                 name="district"
@@ -761,10 +761,10 @@ export function StudentEnrollmentForm(): React.JSX.Element {
                   </FormControl>
                 )}
               />
-            </Grid>
+            </Grid> */}
             
             {/* Taluka Dropdown */}
-            <Grid size={{ md: 4, xs: 12 }}>
+            {/* <Grid size={{ md: 4, xs: 12 }}>
               <Controller
                 control={control}
                 name="taluka"
@@ -790,7 +790,7 @@ export function StudentEnrollmentForm(): React.JSX.Element {
                   </FormControl>
                 )}
               />
-            </Grid>
+            </Grid> */}
             
             <Grid size={{ md: 4, xs: 12 }}>
               <Controller
@@ -806,7 +806,7 @@ export function StudentEnrollmentForm(): React.JSX.Element {
               />
             </Grid>
             
-            <Grid size={{ md: 4, xs: 12 }}>
+            {/* <Grid size={{ md: 4, xs: 12 }}>
               <Controller
                 control={control}
                 name="city"
@@ -818,7 +818,7 @@ export function StudentEnrollmentForm(): React.JSX.Element {
                   </FormControl>
                 )}
               />
-            </Grid>
+            </Grid> */}
             
             <Grid size={{ md: 4, xs: 12 }}>
               <Controller

@@ -25,18 +25,6 @@ import Swal from 'sweetalert2';
 import apiClient from '@/services/api';
 
 // Define types
-interface Country {
-  id: number;
-  name: string;
-}
-
-interface State {
-  id: number;
-  name: string;
-  countryId: number;
-  countryName: string;
-}
-
 interface Student {
   id: number;
   firstName: string;
@@ -57,62 +45,42 @@ interface Level {
 }
 
 export function StudentMarks(): React.JSX.Element {
-  const [countries, setCountries] = React.useState<Country[]>([]);
-  const [states, setStates] = React.useState<State[]>([]);
   const [students, setStudents] = React.useState<Student[]>([]);
-  const [filteredStudents, setFilteredStudents] = React.useState<Student[]>([]);
+  const [allStudents, setAllStudents] = React.useState<Student[]>([]);
   const [levels, setLevels] = React.useState<Level[]>([]);
-  const [selectedCountry, setSelectedCountry] = React.useState<string>('');
-  const [selectedState, setSelectedState] = React.useState<string>('');
   const [searchTerm, setSearchTerm] = React.useState<string>('');
-  const [loadingCountries, setLoadingCountries] = React.useState<boolean>(false);
-  const [loadingStates, setLoadingStates] = React.useState<boolean>(false);
   const [loadingStudents, setLoadingStudents] = React.useState<boolean>(false);
   const [loadingLevels, setLoadingLevels] = React.useState<boolean>(false);
   const [savingMarks, setSavingMarks] = React.useState<boolean>(false);
+  const [initialLoad, setInitialLoad] = React.useState<boolean>(true);
   // State to track marks for each student and level
   const [studentMarks, setStudentMarks] = React.useState<Record<string, Record<string, number>>>({});
 
-  // Fetch all countries on component mount
+  // Fetch all levels on component mount
   React.useEffect(() => {
-    fetchCountries();
     fetchLevels();
   }, []);
 
-  // Fetch states when country changes
+  // Fetch all students on component mount
   React.useEffect(() => {
-    if (selectedCountry) {
-      fetchStatesByName(selectedCountry);
-    } else {
-      setStates([]);
-      setSelectedState('');
-      setStudents([]);
-    }
-  }, [selectedCountry]);
+    fetchAllStudents();
+  }, []);
 
-  // Fetch students when state changes
+  // Filter students when search term changes
   React.useEffect(() => {
-    if (selectedState) {
-      fetchStudentsByState(selectedState);
-    } else {
-      setStudents([]);
-      setFilteredStudents([]);
-    }
-  }, [selectedState]);
-
-  // Filter students based on search term
-  React.useEffect(() => {
+    if (initialLoad) return;
+    
     if (!searchTerm) {
-      setFilteredStudents(students);
+      setStudents(allStudents);
     } else {
       const term = searchTerm.toLowerCase();
-      const filtered = students.filter(student => {
+      const filtered = allStudents.filter(student => {
         const fullName = `${student.firstName} ${student.middleName ? student.middleName + ' ' : ''}${student.lastName}`.toLowerCase();
         return fullName.includes(term);
       });
-      setFilteredStudents(filtered);
+      setStudents(filtered);
     }
-  }, [searchTerm, students]);
+  }, [searchTerm, allStudents, initialLoad]);
 
   // Initialize student marks when students change
   React.useEffect(() => {
@@ -123,61 +91,43 @@ export function StudentMarks(): React.JSX.Element {
     setStudentMarks(initialStudentMarks);
   }, [students]);
 
-  // Fetch all countries
-  const fetchCountries = async () => {
-    setLoadingCountries(true);
-    try {
-      const response = await apiClient.get<Country[]>('/countries');
-      setCountries(Array.isArray(response.data) ? response.data : []);
-    } catch (error) {
-      console.error('Error fetching countries:', error);
-      setCountries([]);
-      Swal.fire({
-        title: 'Error!',
-        text: 'Failed to fetch countries. Please try again.',
-        icon: 'error',
-        confirmButtonText: 'OK'
-      });
-    } finally {
-      setLoadingCountries(false);
-    }
-  };
-
-  // Fetch states for a specific country by name
-  const fetchStatesByName = async (countryName: string) => {
-    setLoadingStates(true);
-    setStates([]);
-    setSelectedState('');
-    setStudents([]);
-    setSearchTerm('');
-    try {
-      const response = await apiClient.get<State[]>(`/states/countryName/${countryName}`);
-      setStates(Array.isArray(response.data) ? response.data : []);
-    } catch (error) {
-      console.error('Error fetching states:', error);
-      setStates([]);
-      Swal.fire({
-        title: 'Error!',
-        text: 'Failed to fetch states. Please try again.',
-        icon: 'error',
-        confirmButtonText: 'OK'
-      });
-    } finally {
-      setLoadingStates(false);
-    }
-  };
-
-  // Fetch students by state name
-  const fetchStudentsByState = async (stateName: string) => {
+  // Fetch all students for the teacher
+  const fetchAllStudents = async () => {
     setLoadingStudents(true);
-    setStudents([]);
-    setSearchTerm('');
     try {
-      const response = await apiClient.get<Student[]>(`/students/state/${stateName}`);
-      setStudents(Array.isArray(response.data) ? response.data : []);
+      // Get teacher ID from localStorage
+      const userData = localStorage.getItem('user-data');
+      let teacherId: string | null = null;
+      
+      if (userData) {
+        try {
+          const parsedUserData = JSON.parse(userData);
+          teacherId = parsedUserData.id;
+        } catch (parseError) {
+          console.error('Error parsing user data from localStorage:', parseError);
+        }
+      }
+      
+      if (!teacherId) {
+        Swal.fire({
+          title: 'Error!',
+          text: 'Teacher ID not found. Please login again.',
+          icon: 'error',
+          confirmButtonText: 'OK'
+        });
+        return;
+      }
+      
+      // Fetch all students by teacher ID
+      const response = await apiClient.get<Student[]>(`/students/teacher/${teacherId}`);
+      const studentData = Array.isArray(response.data) ? response.data : [];
+      setAllStudents(studentData);
+      setStudents(studentData);
+      setInitialLoad(false);
     } catch (error) {
       console.error('Error fetching students:', error);
       setStudents([]);
+      setAllStudents([]);
       Swal.fire({
         title: 'Error!',
         text: 'Failed to fetch students. Please try again.',
@@ -259,9 +209,7 @@ export function StudentMarks(): React.JSX.Element {
       });
       
       // Refresh the student list
-      if (selectedState) {
-        fetchStudentsByState(selectedState);
-      }
+      fetchAllStudents();
     } catch (error: any) {
       console.error('Error saving student marks:', error);
       Swal.fire({
@@ -275,14 +223,6 @@ export function StudentMarks(): React.JSX.Element {
     }
   };
 
-  const handleCountryChange = (event: any) => {
-    setSelectedCountry(event.target.value);
-  };
-
-  const handleStateChange = (event: any) => {
-    setSelectedState(event.target.value);
-  };
-
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSearchTerm(event.target.value);
   };
@@ -293,74 +233,34 @@ export function StudentMarks(): React.JSX.Element {
       <Divider />
       <CardContent>
         <Stack spacing={3}>
-          {/* Country Selection */}
-          <Box>
-            <Typography variant="h6" sx={{ mb: 2 }}>Select Location</Typography>
-            <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-              <FormControl fullWidth>
-                <InputLabel required>Country</InputLabel>
-                <Select
-                  value={selectedCountry}
-                  label="Country"
-                  onChange={handleCountryChange}
-                  disabled={loadingCountries}
-                >
-                  {countries.map((country) => (
-                    <MenuItem key={country.id} value={country.name}>
-                      {country.name}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-              
-              <FormControl fullWidth disabled={!selectedCountry}>
-                <InputLabel required>State</InputLabel>
-                <Select
-                  value={selectedState}
-                  label="State"
-                  onChange={handleStateChange}
-                  disabled={!selectedCountry || loadingStates}
-                >
-                  {states.map((state) => (
-                    <MenuItem key={state.id} value={state.name}>
-                      {state.name}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Stack>
-          </Box>
-          
           {/* Search Box */}
-          {selectedState && (
-            <Box>
-              <TextField
-                fullWidth
-                label="Search Students"
-                value={searchTerm}
-                onChange={handleSearchChange}
-                placeholder="Search by student name..."
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <MagnifyingGlass fontSize="var(--icon-fontSize-md)" />
-                    </InputAdornment>
-                  ),
-                }}
-              />
-            </Box>
-          )}
+          <Box>
+            <TextField
+              fullWidth
+              label="Search Students"
+              value={searchTerm}
+              onChange={handleSearchChange}
+              placeholder="Search by student name..."
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <MagnifyingGlass fontSize="var(--icon-fontSize-md)" />
+                  </InputAdornment>
+                ),
+              }}
+            />
+          </Box>
           
           {/* Students Table */}
           <Box>
             <Typography variant="h6" sx={{ mb: 2 }}>
-              Students List {selectedState && `in ${selectedState}`}
+              Students List
               {searchTerm && ` (filtered by: "${searchTerm}")`}
             </Typography>
             
             {loadingStudents ? (
               <Typography>Loading students...</Typography>
-            ) : filteredStudents.length === 0 ? (
+            ) : students.length === 0 ? (
               <Typography>No students found.</Typography>
             ) : (
               <Box sx={{ overflowX: 'auto' }}>
@@ -381,7 +281,7 @@ export function StudentMarks(): React.JSX.Element {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {filteredStudents.map((student) => {
+                    {students.map((student) => {
                       const fullName = `${student.firstName} ${student.middleName ? student.middleName + ' ' : ''}${student.lastName}`;
                       const teacherName = `${student.teacherFirstName} ${student.teacherLastName}`;
                       return (

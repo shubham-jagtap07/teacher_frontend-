@@ -37,6 +37,8 @@ interface Student {
   lastName: string;
   gender: string;
   whatsappNumber: string;
+  
+
   dob: string;
   addmissionDate: string;
   std: string;
@@ -85,7 +87,8 @@ export function StudentList(): React.JSX.Element {
   const [loading, setLoading] = React.useState(true);
   const [editingStudent, setEditingStudent] = React.useState<Student | null>(null);
   const [searchTerm, setSearchTerm] = React.useState('');
-  const [statusFilter, setStatusFilter] = React.useState<'ALL' | 'PENDING' | 'APPROVED'>('APPROVED'); // Changed default to APPROVED
+  const [statusFilter, setStatusFilter] = React.useState<'ALL' | 'PENDING' | 'APPROVED'>('ALL');
+  const [enrollmentTypeFilter, setEnrollmentTypeFilter] = React.useState<'ALL' | 'ABACUS' | 'VEDIC-MATH'>('ALL'); // New enrollment type filter
   const [competitions, setCompetitions] = React.useState<Competition[]>([]);
   const [selectedCompetition, setSelectedCompetition] = React.useState<{[key: number]: number | null}>({});
 
@@ -98,7 +101,7 @@ export function StudentList(): React.JSX.Element {
         const id = Number.parseInt(userData.id, 10);
         setTeacherId(id);
         
-        // Fetch students for this teacher (only approved by default)
+        // Fetch students for this teacher (all students by default)
         fetchStudents(id);
         
         // Fetch all competitions
@@ -122,13 +125,18 @@ export function StudentList(): React.JSX.Element {
     }
   }, []);
 
-  // Filter students based on status and search term
+  // Filter students based on status, enrollment type, and search term
   React.useEffect(() => {
     let result = students;
     
     // Apply status filter
     if (statusFilter !== 'ALL') {
       result = result.filter(student => student.status === statusFilter);
+    }
+    
+    // Apply enrollment type filter
+    if (enrollmentTypeFilter !== 'ALL') {
+      result = result.filter(student => student.enrollMeantType === enrollmentTypeFilter);
     }
     
     // Apply search filter
@@ -141,7 +149,7 @@ export function StudentList(): React.JSX.Element {
     
     setFilteredStudents(result);
     setPage(0); // Reset to first page when filtering
-  }, [students, statusFilter, searchTerm]);
+  }, [students, statusFilter, enrollmentTypeFilter, searchTerm]);
 
   // Listen for student creation and update events
   React.useEffect(() => {
@@ -172,10 +180,8 @@ export function StudentList(): React.JSX.Element {
   const fetchStudents = async (id: number) => {
     setLoading(true);
     try {
-      // Fetch only approved students by default
-      const endpoint = statusFilter === 'APPROVED' 
-        ? `/students/teacher/${id}/approved`
-        : `/students/teacher/${id}`;
+      // Fetch all students for the teacher (not just approved)
+      const endpoint = `/students/teacher/${id}`;
       
       const response = await apiClient.get<Student[]>(endpoint);
       setStudents(response.data);
@@ -345,13 +351,13 @@ export function StudentList(): React.JSX.Element {
       <Divider />
       <CardContent>
         {/* Filter Buttons and Search */}
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-          <Stack direction="row" spacing={2}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 2 }}>
+          <Stack direction="row" spacing={2} flexWrap="wrap">
             <Button
               variant={statusFilter === 'ALL' ? 'contained' : 'outlined'}
               onClick={() => setStatusFilter('ALL')}
             >
-              All Students
+              All Status
             </Button>
             <Button
               variant={statusFilter === 'PENDING' ? 'contained' : 'outlined'}
@@ -364,6 +370,26 @@ export function StudentList(): React.JSX.Element {
               onClick={() => setStatusFilter('APPROVED')}
             >
               Approved
+            </Button>
+            
+            {/* Enrollment Type Filter Buttons */}
+            <Button
+              variant={enrollmentTypeFilter === 'ALL' ? 'contained' : 'outlined'}
+              onClick={() => setEnrollmentTypeFilter('ALL')}
+            >
+              All Programs
+            </Button>
+            <Button
+              variant={enrollmentTypeFilter === 'ABACUS' ? 'contained' : 'outlined'}
+              onClick={() => setEnrollmentTypeFilter('ABACUS')}
+            >
+              Abacus
+            </Button>
+            <Button
+              variant={enrollmentTypeFilter === 'VEDIC-MATH' ? 'contained' : 'outlined'}
+              onClick={() => setEnrollmentTypeFilter('VEDIC-MATH')}
+            >
+              Vedic Math
             </Button>
           </Stack>
           
@@ -394,7 +420,8 @@ export function StudentList(): React.JSX.Element {
                 <TableCell>Center</TableCell>
                 <TableCell>Contact</TableCell>
                 <TableCell>Status</TableCell>
-                <TableCell>Assign Competition</TableCell>
+                {/* <TableCell>Assign Competition</TableCell> */}
+                <TableCell>Teacher Name</TableCell>
                 <TableCell>Actions</TableCell>
               </TableRow>
             </TableHead>
@@ -411,7 +438,17 @@ export function StudentList(): React.JSX.Element {
                         </Typography>
                       </Stack>
                     </TableCell>
-                    <TableCell>{student.enrollMeantType}</TableCell>
+                    <TableCell>
+                      <Typography 
+                        variant="body2" 
+                        sx={{ 
+                          fontWeight: 'bold',
+                          color: student.enrollMeantType === 'ABACUS' ? 'primary.main' : 'secondary.main'
+                        }}
+                      >
+                        {student.enrollMeantType}
+                      </Typography>
+                    </TableCell>
                     <TableCell>{student.std}</TableCell>
                     <TableCell>{student.currentLevel}</TableCell>
                     <TableCell>{student.center}</TableCell>
@@ -432,7 +469,7 @@ export function StudentList(): React.JSX.Element {
                         {student.status || 'PENDING'}
                       </Typography>
                     </TableCell>
-                    <TableCell>
+                    {/* <TableCell>
                       <Stack direction="row" spacing={1} alignItems="center">
                         <FormControl size="small" sx={{ minWidth: 120 }}>
                           <InputLabel id={`competition-label-${student.id}`}>Competition</InputLabel>
@@ -460,7 +497,8 @@ export function StudentList(): React.JSX.Element {
                           Assign
                         </Button>
                       </Stack>
-                    </TableCell>
+                    </TableCell> */}
+                    <TableCell>{student.teacherFirstName} {student.teacherLastName}</TableCell>
                     <TableCell>
                       <Stack direction="row" spacing={1}>
                         <IconButton 

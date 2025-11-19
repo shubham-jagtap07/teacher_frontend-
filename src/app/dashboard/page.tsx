@@ -16,6 +16,7 @@ import { Package as PackageIcon } from '@phosphor-icons/react/dist/ssr/Package';
 
 import { TeacherEnrollmentData, TeacherEnrollment } from '@/components/dashboard/overview/teacher-enrollment-data';
 import apiClient from '@/services/api';
+import { useRouter } from 'next/navigation';
 
 export default function Page(): React.JSX.Element {
   const [teacherCount, setTeacherCount] = React.useState<string>('0');
@@ -26,6 +27,8 @@ export default function Page(): React.JSX.Element {
   const [inventoryCount, setInventoryCount] = React.useState<string>('0');
   const [teacherEnrollmentData, setTeacherEnrollmentData] = React.useState<TeacherEnrollment[]>([]);
   const [teacherEnrollmentType, setTeacherEnrollmentType] = React.useState<'ABACUS' | 'VEDIC-MATH'>('ABACUS');
+    const router = useRouter();
+
 
   React.useEffect(() => {
     const fetchDashboardData = async () => {
@@ -85,7 +88,7 @@ export default function Page(): React.JSX.Element {
           xs: 12,
         }}
       >
-        <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+        <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }} onClick={() => { router.push("/dashboard/admin/card/total-teacher");}}>
           <CardHeader 
             avatar={<UsersIcon fontSize="var(--Icon-fontSize,20px)" />}
             title="Total Teachers" 

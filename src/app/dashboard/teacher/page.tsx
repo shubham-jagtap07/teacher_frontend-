@@ -13,11 +13,13 @@ import { Users as UsersIcon } from '@phosphor-icons/react/dist/ssr/Users';
 import { CheckCircle as CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle';
 import { Book as BookIcon } from '@phosphor-icons/react/dist/ssr/Book';
 import { CurrencyInr as CurrencyIcon } from '@phosphor-icons/react/dist/ssr/CurrencyInr';
+import { useRouter } from 'next/navigation';
 
 import { StudentEnrollmentData, type Student } from '@/components/dashboard/overview/student-enrollment-data';
 import apiClient from '@/services/api';
 
 export default function TeacherOverviewPage(): React.JSX.Element {
+  const router = useRouter();
   const [abacusStudents, setAbacusStudents] = React.useState<Student[]>([]);
   const [vedicMathStudents, setVedicMathStudents] = React.useState<Student[]>([]);
   const [totalStudents, setTotalStudents] = React.useState<string>('0');
@@ -76,6 +78,18 @@ export default function TeacherOverviewPage(): React.JSX.Element {
     setStatusType(statusType === 'APPROVED' ? 'PENDING' : 'APPROVED');
   };
 
+  const handleTotalStudentsClick = () => {
+    router.push('/dashboard/students');
+  };
+
+  const handleStudentStatusClick = () => {
+    router.push('/dashboard/students');
+  };
+
+  const handleEnrollmentTypeClick = () => {
+    router.push('/dashboard/students');
+  };
+
   return (
     <Grid container spacing={3}>
       <Grid
@@ -85,7 +99,20 @@ export default function TeacherOverviewPage(): React.JSX.Element {
           xs: 12,
         }}
       >
-        <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+        <Card 
+          sx={{ 
+            height: '100%', 
+            display: 'flex', 
+            flexDirection: 'column',
+            cursor: 'pointer',
+            '&:hover': {
+              boxShadow: 6,
+              transform: 'translateY(-2px)',
+              transition: 'all 0.2s ease-in-out'
+            }
+          }}
+          onClick={handleTotalStudentsClick}
+        >
           <CardHeader 
             avatar={<UsersIcon fontSize="var(--Icon-fontSize,20px)" />}
             title="Total Students" 
@@ -98,6 +125,11 @@ export default function TeacherOverviewPage(): React.JSX.Element {
             <Typography variant="body2" color="text.secondary" align="center">
               Active learners
             </Typography>
+            <Box sx={{ mt: 1 }}>
+              <Typography variant="caption" color="primary">
+                Click to view all students
+              </Typography>
+            </Box>
           </CardContent>
         </Card>
       </Grid>
@@ -108,7 +140,20 @@ export default function TeacherOverviewPage(): React.JSX.Element {
           xs: 12,
         }}
       >
-        <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+        <Card 
+          sx={{ 
+            height: '100%', 
+            display: 'flex', 
+            flexDirection: 'column',
+            cursor: 'pointer',
+            '&:hover': {
+              boxShadow: 6,
+              transform: 'translateY(-2px)',
+              transition: 'all 0.2s ease-in-out'
+            }
+          }}
+          onClick={handleStudentStatusClick}
+        >
           <CardHeader 
             avatar={<CheckCircleIcon fontSize="var(--Icon-fontSize,20px)" />}
             title="Student Status" 
@@ -126,7 +171,12 @@ export default function TeacherOverviewPage(): React.JSX.Element {
             <Typography variant="body2" color="text.secondary" align="center">
               {statusType.toLowerCase()} student records
             </Typography>
-            <Box sx={{ mt: 2 }}>
+            <Box sx={{ mt: 1 }}>
+              <Typography variant="caption" color="primary">
+                Click to view all students
+              </Typography>
+            </Box>
+            <Box sx={{ mt: 1 }}>
               <Typography variant="caption" color="text.secondary">
                 Switch to {statusType === 'APPROVED' ? 'PENDING' : 'APPROVED'}
               </Typography>
@@ -141,7 +191,20 @@ export default function TeacherOverviewPage(): React.JSX.Element {
           xs: 12,
         }}
       >
-        <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+        <Card 
+          sx={{ 
+            height: '100%', 
+            display: 'flex', 
+            flexDirection: 'column',
+            cursor: 'pointer',
+            '&:hover': {
+              boxShadow: 6,
+              transform: 'translateY(-2px)',
+              transition: 'all 0.2s ease-in-out'
+            }
+          }}
+          onClick={handleEnrollmentTypeClick}
+        >
           <CardHeader 
             avatar={<BookIcon fontSize="var(--Icon-fontSize,20px)" />}
             title="Enrollment Type" 
@@ -159,7 +222,12 @@ export default function TeacherOverviewPage(): React.JSX.Element {
             <Typography variant="body2" color="text.secondary" align="center">
               {enrollmentType} program enrollees
             </Typography>
-            <Box sx={{ mt: 2 }}>
+            <Box sx={{ mt: 1 }}>
+              <Typography variant="caption" color="primary">
+                Click to view all students
+              </Typography>
+            </Box>
+            <Box sx={{ mt: 1 }}>
               <Typography variant="caption" color="text.secondary">
                 Switch to {enrollmentType === 'ABACUS' ? 'VEDIC-MATH' : 'ABACUS'}
               </Typography>

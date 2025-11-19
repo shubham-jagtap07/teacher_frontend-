@@ -237,11 +237,12 @@ export function AssignCompetitionForm(): React.JSX.Element {
                 <TableHead>
                   <TableRow>
                     <TableCell width="50px" />
+                    <TableCell>ID</TableCell>
                     <TableCell>Student Name</TableCell>
-                    <TableCell>Contact</TableCell>
-                    <TableCell>Level</TableCell>
-                    <TableCell>Standard</TableCell>
+                    <TableCell>DOB</TableCell>
                     <TableCell>Center</TableCell>
+                    <TableCell>Level</TableCell>
+                    <TableCell>Teacher Name </TableCell>
                     <TableCell>Status</TableCell>
                   </TableRow>
                 </TableHead>
@@ -268,21 +269,22 @@ export function AssignCompetitionForm(): React.JSX.Element {
                           </TableCell>
                           <TableCell>
                             <Stack sx={{ alignItems: 'flex-start' }}>
-                              <Typography variant="subtitle2">{fullName}</Typography>
+                              {/* <Typography variant="subtitle2">{fullName}</Typography> */}
                               <Typography color="text.secondary" variant="body2">
-                                ID: {student.id}
+                              {student.id}
                               </Typography>
                             </Stack>
                           </TableCell>
                           <TableCell>
-                            <Typography variant="body2">{student.whatsappNumber}</Typography>
-                            <Typography color="text.secondary" variant="body2">
+                            <Typography variant="body2">{fullName}</Typography>
+                            {/* <Typography color="text.secondary" variant="body2">
                               {student.email}
-                            </Typography>
+                            </Typography> */}
                           </TableCell>
-                          <TableCell>{student.currentLevel}</TableCell>
-                          <TableCell>{student.std}</TableCell>
+                          <TableCell>{student.dob}</TableCell>
                           <TableCell>{student.center}</TableCell>
+                          <TableCell>{student.currentLevel}</TableCell>
+                          <TableCell>{student.teacherFirstName}{student.teacherLastName}</TableCell>
                           <TableCell>
                             <Chip 
                               label={student.status || 'PENDING'}
