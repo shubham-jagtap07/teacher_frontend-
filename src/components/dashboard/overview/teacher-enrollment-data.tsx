@@ -12,12 +12,14 @@ import TableRow from '@mui/material/TableRow';
 import IconButton from '@mui/material/IconButton';
 import { ArrowsClockwise as SwapIcon } from '@phosphor-icons/react/dist/ssr/ArrowsClockwise';
 import Typography from '@mui/material/Typography';
+import { useRouter } from 'next/navigation';
 
 export interface TeacherEnrollment {
   teacherName: string;
   email: string;
   enrollmentType: string;
   count: string;
+  teacherId?: number; // Add teacherId to identify the teacher
 }
 
 export interface TeacherEnrollmentDataProps {
@@ -33,6 +35,14 @@ export function TeacherEnrollmentData({
   onToggleEnrollment,
   sx 
 }: TeacherEnrollmentDataProps): React.JSX.Element {
+  const router = useRouter();
+
+  const handleTeacherClick = (teacherId: number | undefined, teacherName: string) => {
+    if (teacherId) {
+      router.push(`/dashboard/teachers/students?id=${teacherId}&name=${encodeURIComponent(teacherName)}`);
+    }
+  };
+
   return (
     <Card sx={sx}>
       <CardHeader 
@@ -57,7 +67,12 @@ export function TeacherEnrollmentData({
           </TableHead>
           <TableBody>
             {teachers.map((teacher, index) => (
-              <TableRow hover key={index}>
+              <TableRow 
+                hover 
+                key={index}
+                onClick={() => handleTeacherClick(teacher.teacherId, teacher.teacherName)}
+                sx={{ cursor: 'pointer' }}
+              >
                 <TableCell>{teacher.teacherName}</TableCell>
                 <TableCell>{teacher.email}</TableCell>
                 <TableCell>{teacher.enrollmentType}</TableCell>

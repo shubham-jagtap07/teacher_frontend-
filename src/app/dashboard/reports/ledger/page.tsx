@@ -146,6 +146,7 @@ export default function LedgerPage(): React.JSX.Element {
       const unit = Number(l.perPeicePrice || 0);
       const paid = Number(l.paidPrice || 0);
       const total = qty * unit;
+      const balance = total - paid;
       const dateVal = l.date ? new Date(l.date).toLocaleDateString() : '';
       return `<tr>
         <td>${l.id}</td>
@@ -155,6 +156,7 @@ export default function LedgerPage(): React.JSX.Element {
         <td class="num">₹${unit.toFixed(2)}</td>
         <td class="num">₹${total.toFixed(2)}</td>
         <td class="num">₹${paid.toFixed(2)}</td>
+        <td class="num">₹${balance.toFixed(2)}</td>
         <td>${l.paymentScreenshotUrl ? escapeCsv(l.paymentScreenshotUrl) : ''}</td>
       </tr>`;
     }).join('');
@@ -200,9 +202,9 @@ export default function LedgerPage(): React.JSX.Element {
             <span class="chip">Items: ${ledgers.length}</span>
           </div>
           <div class="cards">
-            <div class="card"><h4>Total Amount</h4><div class="val">₹${sumTotal.toFixed(2)}</div></div>
-            <div class="card"><h4>Total Paid</h4><div class="val">₹${sumPaid.toFixed(2)}</div></div>
-            <div class="card"><h4>Outstanding</h4><div class="val">₹${Number(outstandingAmount || '0').toFixed(2)}</div></div>
+            <div class="card"><h4>Total Debit</h4><div class="val">₹${sumTotal.toFixed(2)}</div></div>
+            <div class="card"><h4>Total Credit</h4><div class="val">₹${sumPaid.toFixed(2)}</div></div>
+            <div class="card"><h4>Current Balance</h4><div class="val">₹${Number(outstandingAmount || '0').toFixed(2)}</div></div>
           </div>
           <table>
             <thead>
@@ -212,8 +214,9 @@ export default function LedgerPage(): React.JSX.Element {
                 <th>Item Name</th>
                 <th>Quantity</th>
                 <th>Price Per Item</th>
-                <th>Total Price</th>
-                <th>Paid Price</th>
+                <th>Debit (₹)</th>
+                <th>Credit (₹)</th>
+                <th>Balance (₹)</th>
                 <th>Payment Screenshot URL</th>
               </tr>
             </thead>
@@ -604,11 +607,11 @@ export default function LedgerPage(): React.JSX.Element {
                     </Button>
                     {outstandingAmountLoading ? (
                       <Typography variant="body1" sx={{ color: '#d32f2f', fontWeight: 'bold' }}>
-                        Loading outstanding amount...
+                        Loading balance...
                       </Typography>
                     ) : (
                       <Typography variant="body1" sx={{ color: '#d32f2f', fontWeight: 'bold' }}>
-                        Outstanding Amount: ₹{outstandingAmount}
+                        Current Balance: ₹{outstandingAmount}
                       </Typography>
                     )}
                   </Box>
@@ -633,46 +636,54 @@ export default function LedgerPage(): React.JSX.Element {
                             <TableCell>Item Name</TableCell>
                             <TableCell>Quantity</TableCell>
                             <TableCell>Price Per Item</TableCell>
-                            <TableCell>Total Price</TableCell>
-                            <TableCell>Paid Price</TableCell>
+                            <TableCell>Debit (₹)</TableCell>
+                            <TableCell>Credit (₹)</TableCell>
+                            <TableCell>Balance (₹)</TableCell>
                             <TableCell>Payment Screenshot</TableCell>
                             <TableCell>Receipt</TableCell>
                           </TableRow>
                         </TableHead>
                         <TableBody>
-                          {ledgers.map((ledger) => (
-                            <TableRow key={ledger.id}>
-                              <TableCell>{ledger.id}</TableCell>
-                              <TableCell>{new Date(ledger.date).toLocaleDateString()}</TableCell>
-                              <TableCell>{ledger.name}</TableCell>
-                              <TableCell>{ledger.quantity}</TableCell>
-                              <TableCell>{ledger.perPeicePrice}</TableCell>
-                              <TableCell>{ledger.quantity * ledger.perPeicePrice}</TableCell>
-                              <TableCell>{ledger.paidPrice}</TableCell>
-                              <TableCell>
-                                {ledger.paymentScreenshotUrl ? (
-                                  <Button 
-                                    variant="outlined" 
+                          {ledgers.map((ledger) => {
+                            const totalPrice = ledger.quantity * ledger.perPeicePrice;
+                            const paidPrice = Number(ledger.paidPrice || 0);
+                            const balance = totalPrice - paidPrice;
+                            
+                            return (
+                              <TableRow key={ledger.id}>
+                                <TableCell>{ledger.id}</TableCell>
+                                <TableCell>{new Date(ledger.date).toLocaleDateString()}</TableCell>
+                                <TableCell>{ledger.name}</TableCell>
+                                <TableCell>{ledger.quantity}</TableCell>
+                                <TableCell>{ledger.perPeicePrice}</TableCell>
+                                <TableCell>{totalPrice.toFixed(2)}</TableCell>
+                                <TableCell>{paidPrice.toFixed(2)}</TableCell>
+                                <TableCell>{balance.toFixed(2)}</TableCell>
+                                <TableCell>
+                                  {ledger.paymentScreenshotUrl ? (
+                                    <Button 
+                                      variant="outlined" 
+                                      size="small"
+                                      onClick={() => window.open(ledger.paymentScreenshotUrl, '_blank')}
+                                    >
+                                      View
+                                    </Button>
+                                  ) : (
+                                    'No screenshot'
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  <Button
+                                    variant="outlined"
                                     size="small"
-                                    onClick={() => window.open(ledger.paymentScreenshotUrl, '_blank')}
+                                    onClick={() => handleDownloadReceiptPdf(ledger)}
                                   >
-                                    View
+                                    Receipt PDF
                                   </Button>
-                                ) : (
-                                  'No screenshot'
-                                )}
-                              </TableCell>
-                              <TableCell>
-                                <Button
-                                  variant="outlined"
-                                  size="small"
-                                  onClick={() => handleDownloadReceiptPdf(ledger)}
-                                >
-                                  Receipt PDF
-                                </Button>
-                              </TableCell>
-                            </TableRow>
-                          ))}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
                         </TableBody>
                       </Table>
                     ) : (

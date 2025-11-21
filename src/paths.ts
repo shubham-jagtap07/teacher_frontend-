@@ -27,6 +27,7 @@ export const paths = {
     levels: '/dashboard/admin/levels',
     inventory: '/dashboard/inventory',
     enquiries: '/dashboard/enquiries',
+    competitionReport: '/dashboard/admin/competition-report',
   },
   errors: { notFound: '/errors/not-found' },
 } as const;

@@ -419,6 +419,7 @@ export function StudentList(): React.JSX.Element {
                 <TableCell>Current Level</TableCell>
                 <TableCell>Center</TableCell>
                 <TableCell>Contact</TableCell>
+                <TableCell>D.O.B</TableCell>
                 <TableCell>Status</TableCell>
                 {/* <TableCell>Assign Competition</TableCell> */}
                 <TableCell>Teacher Name</TableCell>
@@ -458,6 +459,7 @@ export function StudentList(): React.JSX.Element {
                         {student.email}
                       </Typography>
                     </TableCell>
+                    <TableCell>{student.dob}</TableCell>
                     <TableCell>
                       <Typography 
                         variant="body2" 

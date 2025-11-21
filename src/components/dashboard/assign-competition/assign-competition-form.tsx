@@ -20,6 +20,7 @@ import IconButton from '@mui/material/IconButton';
 import Collapse from '@mui/material/Collapse';
 import Chip from '@mui/material/Chip';
 import Button from '@mui/material/Button';
+import MenuItem from '@mui/material/MenuItem';
 import { MagnifyingGlass, CaretDown, CaretUp, CalendarBlank, Trophy } from '@phosphor-icons/react/dist/ssr';
 import Swal from 'sweetalert2';
 import apiClient from '@/services/api';
@@ -36,7 +37,22 @@ interface Student {
   std: string;
   center: string;
   status: string;
+  dob?: string; // Make DOB optional
+  teacherFirstName?: string; // Make teacher first name optional
+  teacherLastName?: string; // Make teacher last name optional
   competitions?: Competition[]; // Add competitions array to student
+}
+
+// Add Standard and Level interfaces
+interface Standard {
+  id: number;
+  name: string;
+}
+
+interface Level {
+  id: number;
+  name: string;
+  standardId: number; // Add standardId to link level to standard
 }
 
 // Define the competition type
@@ -55,57 +71,14 @@ export function AssignCompetitionForm(): React.JSX.Element {
   const [students, setStudents] = React.useState<Student[]>([]);
   const [filteredStudents, setFilteredStudents] = React.useState<Student[]>([]);
   const [competitions, setCompetitions] = React.useState<Competition[]>([]);
+  const [standards, setStandards] = React.useState<Standard[]>([]);
+  const [levels, setLevels] = React.useState<Level[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [searchTerm, setSearchTerm] = React.useState('');
   const [teacherId, setTeacherId] = React.useState<number | null>(null);
   const [expandedRows, setExpandedRows] = React.useState<Set<number>>(new Set());
-
-  // Get teacher ID from localStorage on component mount
-  React.useEffect(() => {
-    const userDataString = localStorage.getItem('user-data');
-    if (userDataString) {
-      try {
-        const userData = JSON.parse(userDataString);
-        const id = Number.parseInt(userData.id, 10);
-        setTeacherId(id);
-        fetchStudents(id);
-        fetchCompetitions();
-      } catch (error) {
-        console.error('Error parsing user data from localStorage:', error);
-        Swal.fire({
-          title: 'Error!',
-          text: 'Failed to retrieve teacher information. Please log in again.',
-          icon: 'error',
-          confirmButtonText: 'OK'
-        });
-      }
-    } else {
-      Swal.fire({
-        title: 'Error!',
-        text: 'Teacher information not found. Please log in again.',
-        icon: 'error',
-        confirmButtonText: 'OK'
-      });
-    }
-  }, []);
-
-  // Filter students based on search term
-  React.useEffect(() => {
-    // First filter by approved status
-    let result = students.filter(student => student.status === 'APPROVED');
-    
-    // Then apply search filter
-    if (searchTerm) {
-      const term = searchTerm.toLowerCase();
-      result = result.filter(student => 
-        `${student.firstName} ${student.middleName} ${student.lastName}`.toLowerCase().includes(term) ||
-        student.email.toLowerCase().includes(term) ||
-        student.whatsappNumber.includes(term)
-      );
-    }
-    
-    setFilteredStudents(result);
-  }, [students, searchTerm]);
+  // State for student updates - now allowing null values
+  const [studentUpdates, setStudentUpdates] = React.useState<Record<number, { standardId: number | null; levelId: number | null; dob?: string; center?: string }>>({});
 
   const fetchStudents = async (id: number) => {
     setLoading(true);
@@ -141,6 +114,102 @@ export function AssignCompetitionForm(): React.JSX.Element {
     }
   };
 
+  // Fetch standards
+  const fetchStandards = async () => {
+    try {
+      const response = await apiClient.get<Standard[]>('/standards');
+      console.log('Standards fetched:', response.data);
+      setStandards(response.data);
+    } catch (error) {
+      console.error('Error fetching standards:', error);
+    }
+  };
+
+  // Fetch levels
+  const fetchLevels = async () => {
+    try {
+      const response = await apiClient.get<Level[]>('/levels');
+      console.log('Levels fetched:', response.data);
+      setLevels(response.data);
+    } catch (error) {
+      console.error('Error fetching levels:', error);
+    }
+  };
+
+  // Get teacher ID from localStorage on component mount
+  React.useEffect(() => {
+    const userDataString = localStorage.getItem('user-data');
+    if (userDataString) {
+      try {
+        const userData = JSON.parse(userDataString);
+        const id = Number.parseInt(userData.id, 10);
+        setTeacherId(id);
+        fetchStudents(id);
+        fetchCompetitions();
+        fetchStandards(); // Fetch standards
+        fetchLevels(); // Fetch levels
+      } catch (error) {
+        console.error('Error parsing user data from localStorage:', error);
+        Swal.fire({
+          title: 'Error!',
+          text: 'Failed to retrieve teacher information. Please log in again.',
+          icon: 'error',
+          confirmButtonText: 'OK'
+        });
+      }
+    } else {
+      Swal.fire({
+        title: 'Error!',
+        text: 'Teacher information not found. Please log in again.',
+        icon: 'error',
+        confirmButtonText: 'OK'
+      });
+    }
+  }, []);
+
+  // Initialize student updates when students, standards, or levels data changes
+  React.useEffect(() => {
+    // Only run if we have students, standards, and levels data
+    if (students.length > 0 && standards.length > 0 && levels.length > 0) {
+      const updates: Record<number, { standardId: number | null; levelId: number | null; dob?: string; center?: string }> = {};
+      
+      students.forEach(student => {
+        // Find standardId based on student.std
+        const standard = standards.find(s => s.name === student.std);
+        // Find levelId based on student.currentLevel
+        const level = levels.find(l => l.name === student.currentLevel);
+        
+        updates[student.id] = {
+          standardId: standard?.id ?? null,
+          levelId: level?.id ?? null,
+          dob: student.dob || '',
+          center: student.center || ''
+        };
+      });
+      
+      console.log('Student updates initialized:', updates);
+      setStudentUpdates(updates);
+    }
+  }, [students, standards, levels]);
+
+  // Filter students based on search term
+  React.useEffect(() => {
+    // First filter by approved status
+    let result = students.filter(student => student.status === 'APPROVED');
+    
+    // Then apply search filter
+    if (searchTerm) {
+      const term = searchTerm.toLowerCase();
+      result = result.filter(student => 
+        `${student.firstName} ${student.middleName} ${student.lastName}`.toLowerCase().includes(term) ||
+        student.email.toLowerCase().includes(term) ||
+        student.whatsappNumber.includes(term)
+      );
+    }
+    
+    setFilteredStudents(result);
+  }, [students, searchTerm]);
+
   const handleToggleRow = (studentId: number) => {
     setExpandedRows(prev => {
       const newSet = new Set(prev);
@@ -155,8 +224,46 @@ export function AssignCompetitionForm(): React.JSX.Element {
 
   const handleAssignCompetition = async (studentId: number, competitionId: number, competitionName: string) => {
     try {
-      // Call the API to assign competition to student
+      // First assign the competition to the student
       await apiClient.post(`/competition/assignStudent/${studentId}/${competitionId}`);
+      
+      // Then update the student's standard, level, DOB, and center
+      const studentUpdate = studentUpdates[studentId];
+      if (studentUpdate) {
+        const updateData: any = {};
+        
+        // Handle standard - send the standard name as 'std' field
+        if (studentUpdate.standardId !== undefined && studentUpdate.standardId !== null) {
+          const standard = standards.find(s => s.id === studentUpdate.standardId);
+          if (standard) {
+            updateData.std = standard.name;
+          }
+        }
+        
+        // Handle level - send the level name as 'currentLevel' field
+        if (studentUpdate.levelId !== undefined && studentUpdate.levelId !== null) {
+          const level = levels.find(l => l.id === studentUpdate.levelId);
+          if (level) {
+            updateData.currentLevel = level.name;
+          }
+        }
+        
+        // Handle DOB
+        if (studentUpdate.dob !== undefined) {
+          updateData.dob = studentUpdate.dob;
+        }
+        
+        // Handle center
+        if (studentUpdate.center !== undefined) {
+          updateData.center = studentUpdate.center;
+        }
+        
+        // Only update if there's data to update
+        if (Object.keys(updateData).length > 0) {
+          console.log('Updating student with data:', updateData);
+          await apiClient.put(`/students/${studentId}`, updateData);
+        }
+      }
       
       // Refresh student data after assignment
       if (teacherId) {
@@ -165,7 +272,7 @@ export function AssignCompetitionForm(): React.JSX.Element {
       
       Swal.fire({
         title: 'Success!',
-        text: `Competition "${competitionName}" assigned successfully!`,
+        text: `Competition "${competitionName}" assigned successfully! Student details updated.`,
         icon: 'success',
         confirmButtonText: 'OK'
       });
@@ -173,7 +280,7 @@ export function AssignCompetitionForm(): React.JSX.Element {
       console.error('Error assigning competition:', error);
       Swal.fire({
         title: 'Error!',
-        text: 'Failed to assign competition. Please try again.',
+        text: 'Failed to assign competition or update student details. Please try again.',
         icon: 'error',
         confirmButtonText: 'OK'
       });
@@ -197,6 +304,23 @@ export function AssignCompetitionForm(): React.JSX.Element {
             <Divider />
             <CardContent>
               <Typography>Loading students...</Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
+    );
+  }
+
+  // Show loading state for standards and levels
+  if (standards.length === 0 || levels.length === 0) {
+    return (
+      <Grid container spacing={3}>
+        <Grid size={{ xs: 12 }}>
+          <Card>
+            <CardHeader title="Approved Students" />
+            <Divider />
+            <CardContent>
+              <Typography>Loading standards and levels...</Typography>
             </CardContent>
           </Card>
         </Grid>
@@ -233,7 +357,7 @@ export function AssignCompetitionForm(): React.JSX.Element {
             </Box>
             
             <Box sx={{ overflowX: 'auto' }}>
-              <Table sx={{ minWidth: '800px' }}>
+              <Table sx={{ minWidth: '1000px' }}>
                 <TableHead>
                   <TableRow>
                     <TableCell width="50px" />
@@ -241,8 +365,9 @@ export function AssignCompetitionForm(): React.JSX.Element {
                     <TableCell>Student Name</TableCell>
                     <TableCell>DOB</TableCell>
                     <TableCell>Center</TableCell>
+                    <TableCell>Standard</TableCell>
                     <TableCell>Level</TableCell>
-                    <TableCell>Teacher Name </TableCell>
+                    <TableCell>Teacher Name</TableCell>
                     <TableCell>Status</TableCell>
                   </TableRow>
                 </TableHead>
@@ -251,6 +376,7 @@ export function AssignCompetitionForm(): React.JSX.Element {
                     const fullName = `${student.firstName} ${student.middleName ? student.middleName + ' ' : ''}${student.lastName}`;
                     const isExpanded = expandedRows.has(student.id);
                     const activeCompetitions = competitions.filter(comp => comp.status === 'ACTIVE');
+                    const studentUpdate = studentUpdates[student.id] || {};
                     
                     return (
                       <React.Fragment key={student.id}>
@@ -269,7 +395,6 @@ export function AssignCompetitionForm(): React.JSX.Element {
                           </TableCell>
                           <TableCell>
                             <Stack sx={{ alignItems: 'flex-start' }}>
-                              {/* <Typography variant="subtitle2">{fullName}</Typography> */}
                               <Typography color="text.secondary" variant="body2">
                               {student.id}
                               </Typography>
@@ -277,14 +402,12 @@ export function AssignCompetitionForm(): React.JSX.Element {
                           </TableCell>
                           <TableCell>
                             <Typography variant="body2">{fullName}</Typography>
-                            {/* <Typography color="text.secondary" variant="body2">
-                              {student.email}
-                            </Typography> */}
                           </TableCell>
-                          <TableCell>{student.dob}</TableCell>
+                          <TableCell>{student.dob || ''}</TableCell>
                           <TableCell>{student.center}</TableCell>
+                          <TableCell>{student.std}</TableCell>
                           <TableCell>{student.currentLevel}</TableCell>
-                          <TableCell>{student.teacherFirstName}{student.teacherLastName}</TableCell>
+                          <TableCell>{student.teacherFirstName ? `${student.teacherFirstName} ${student.teacherLastName || ''}` : ''}</TableCell>
                           <TableCell>
                             <Chip 
                               label={student.status || 'PENDING'}
@@ -295,7 +418,7 @@ export function AssignCompetitionForm(): React.JSX.Element {
                           </TableCell>
                         </TableRow>
                         <TableRow>
-                          <TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={7}>
+                          <TableCell style={{ paddingBottom: 0, paddingTop: 0 }} colSpan={9}>
                             <Collapse in={isExpanded} timeout="auto" unmountOnExit>
                               <Box sx={{ margin: 2 }}>
                                 <Typography variant="h6" gutterBottom component="div" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
@@ -357,6 +480,103 @@ export function AssignCompetitionForm(): React.JSX.Element {
                                                 
                                                 <Divider />
                                                 
+                                                {/* Student Update Fields */}
+                                                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                                                  <TextField
+                                                    label="Date of Birth"
+                                                    type="date"
+                                                    value={studentUpdate.dob || ''}
+                                                    onChange={(e) => setStudentUpdates(prev => ({
+                                                      ...prev,
+                                                      [student.id]: {
+                                                        ...prev[student.id],
+                                                        dob: e.target.value
+                                                      }
+                                                    }))}
+                                                    InputLabelProps={{ shrink: true }}
+                                                    size="small"
+                                                    fullWidth
+                                                  />
+                                                  
+                                                  <TextField
+                                                    select
+                                                    label="Center"
+                                                    value={studentUpdate.center || ''}
+                                                    onChange={(e) => setStudentUpdates(prev => ({
+                                                      ...prev,
+                                                      [student.id]: {
+                                                        ...prev[student.id],
+                                                        center: e.target.value
+                                                      }
+                                                    }))}
+                                                    size="small"
+                                                    fullWidth
+                                                    SelectProps={{
+                                                      displayEmpty: true,
+                                                    }}
+                                                  >
+                                                    <MenuItem value="">
+                                                      <em>Select Center</em>
+                                                    </MenuItem>
+                                                    <MenuItem value="Online">Online</MenuItem>
+                                                    <MenuItem value="Pune">Pune</MenuItem>
+                                                  </TextField>
+                                                  
+                                                  <TextField
+                                                    select
+                                                    label="Standard"
+                                                    value={studentUpdate.standardId !== undefined && studentUpdate.standardId !== null ? studentUpdate.standardId : ''}
+                                                    onChange={(e) => setStudentUpdates(prev => ({
+                                                      ...prev,
+                                                      [student.id]: {
+                                                        ...prev[student.id],
+                                                        standardId: e.target.value === '' ? null : Number(e.target.value)
+                                                      }
+                                                    }))}
+                                                    size="small"
+                                                    fullWidth
+                                                    SelectProps={{
+                                                      displayEmpty: true,
+                                                    }}
+                                                  >
+                                                    <MenuItem value="">
+                                                      <em>Select Standard</em>
+                                                    </MenuItem>
+                                                    {standards.map((standard) => (
+                                                      <MenuItem key={standard.id} value={standard.id}>
+                                                        {standard.name}
+                                                      </MenuItem>
+                                                    ))}
+                                                </TextField>
+                                                
+                                                <TextField
+                                                    select
+                                                    label="Level"
+                                                    value={studentUpdate.levelId !== undefined && studentUpdate.levelId !== null ? studentUpdate.levelId : ''}
+                                                    onChange={(e) => setStudentUpdates(prev => ({
+                                                      ...prev,
+                                                      [student.id]: {
+                                                        ...prev[student.id],
+                                                        levelId: e.target.value === '' ? null : Number(e.target.value)
+                                                      }
+                                                    }))}
+                                                    size="small"
+                                                    fullWidth
+                                                    SelectProps={{
+                                                      displayEmpty: true,
+                                                    }}
+                                                >
+                                                    <MenuItem value="">
+                                                      <em>Select Level</em>
+                                                    </MenuItem>
+                                                    {levels.map((level) => (
+                                                      <MenuItem key={level.id} value={level.id}>
+                                                        {level.name}
+                                                      </MenuItem>
+                                                    ))}
+                                                </TextField>
+                                                </Box>
+                                                
                                                 <Stack spacing={0.5}>
                                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                                     <CalendarBlank size={16} />
@@ -405,7 +625,7 @@ export function AssignCompetitionForm(): React.JSX.Element {
                                                     onClick={() => handleAssignCompetition(student.id, competition.id, competition.competitionName)}
                                                     sx={{ mt: 1 }}
                                                   >
-                                                    Assign Competition
+                                                    Assign Competition & Update Details
                                                   </Button>
                                                 )}
                                               </Stack>

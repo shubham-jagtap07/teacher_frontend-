@@ -20,7 +20,7 @@ export const teacherNavItems = [
   // { key: 'pending-approval', title: 'Student Pending for Approval', href: paths.dashboard.pendingApproval, icon: 'clock' },
   // { key: 'marks-entry', title: 'Student Marks Entry', href: paths.dashboard.marksEntry, icon: 'pencil' },
   { key: 'student-marks', title: 'Student Marks', href: paths.dashboard.studentMarks, icon: 'chart-line' },
-  { key: 'competition', title: 'Competition', href: paths.dashboard.competition, icon: 'trophy' },
+  // { key: 'competition', title: 'Competition', href: paths.dashboard.competition, icon: 'trophy' },
   { key: 'assign-competition', title: 'Assign Competition', href: paths.dashboard.assignCompetition, icon: 'users' },
   { 
     key: 'reports', 
@@ -45,7 +45,9 @@ export const adminNavItems = [
   { key: 'inventory', title: 'Manage Inventory', href: paths.dashboard.inventory, icon: 'package' },
   { key: 'enquiries', title: 'Enquiry', href: paths.dashboard.enquiries, icon: 'chat-circle-text' },
   { key: 'competition', title: 'Manage Competitions', href: paths.dashboard.competition, icon: 'trophy' },
+  { key: 'competition-report', title: 'Competition Report', href: paths.dashboard.competitionReport, icon: 'file-text' },
 ] satisfies NavItemConfig[];
+
 
 // Master Admin navigation items (if different from admin)
 export const masterAdminNavItems = [
@@ -57,4 +59,5 @@ export const masterAdminNavItems = [
   { key: 'inventory', title: 'Manage Inventory', href: paths.dashboard.inventory, icon: 'package' },
   { key: 'enquiries', title: 'Enquiry', href: paths.dashboard.enquiries, icon: 'chat-circle-text' },
   { key: 'competition', title: 'Manage Competitions', href: paths.dashboard.competition, icon: 'trophy' },
+  { key: 'competition-report', title: 'Competition Report', href: paths.dashboard.competitionReport, icon: 'file-text' },
 ] satisfies NavItemConfig[];
