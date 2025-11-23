@@ -45,7 +45,8 @@ export const useInventory = (): UseInventoryReturn => {
         return;
       }
       
-      const response = await apiClient.get<InventoryItem[]>(`/inventory/getAllInventories/${masterAdminId}`);
+      // Updated to use the correct endpoint
+      const response = await apiClient.get<InventoryItem[]>(`/inventory/master-admin/${masterAdminId}`);
       setInventoryItems(response.data);
     } catch (error) {
       console.error('Error fetching inventory items:', error);

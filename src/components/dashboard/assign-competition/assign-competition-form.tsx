@@ -227,7 +227,7 @@ export function AssignCompetitionForm(): React.JSX.Element {
       // First assign the competition to the student
       await apiClient.post(`/competition/assignStudent/${studentId}/${competitionId}`);
       
-      // Then update the student's standard, level, DOB, and center
+      // Then partially update the student's standard, level, DOB, and center
       const studentUpdate = studentUpdates[studentId];
       if (studentUpdate) {
         const updateData: any = {};
@@ -260,8 +260,9 @@ export function AssignCompetitionForm(): React.JSX.Element {
         
         // Only update if there's data to update
         if (Object.keys(updateData).length > 0) {
-          console.log('Updating student with data:', updateData);
-          await apiClient.put(`/students/${studentId}`, updateData);
+          console.log('Partially updating student with data:', updateData);
+          // Use the partial update endpoint instead of the full update
+          await apiClient.put(`/students/${studentId}/partial`, updateData);
         }
       }
       

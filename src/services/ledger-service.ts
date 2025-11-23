@@ -77,5 +77,27 @@ export const ledgerService = {
     } catch (error: any) {
       throw error;
     }
+  },
+
+  // Add method to update ledger screenshot
+  updateLedgerScreenshot: async (ledgerId: number, paymentScreenshot: File) => {
+    try {
+      const formData = new FormData();
+      formData.append('paymentScreenshot', paymentScreenshot);
+      
+      const response = await apiClient.put<Ledger>(
+        `/ledger/upload-screenshot/${ledgerId}`,
+        formData,
+        {
+          headers: {
+            'Content-Type': 'multipart/form-data'
+          }
+        }
+      );
+      
+      return response.data;
+    } catch (error: any) {
+      throw error;
+    }
   }
 };

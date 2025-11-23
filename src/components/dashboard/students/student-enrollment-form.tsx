@@ -76,12 +76,7 @@ const schema = zod.object({
   std: zod.string().min(1, { message: 'Standard is required' }),
   currentLevel: zod.string().min(1, { message: 'Current level is required' }),
   center: zod.string().min(1, { message: 'Center is required' }),
-  country: zod.string().min(1, { message: 'Country is required' }),
-  state: zod.string().min(1, { message: 'State is required' }),
-  district: zod.string().min(1, { message: 'District is required' }),
-  taluka: zod.string().min(1, { message: 'Taluka is required' }),
   address: zod.string().min(1, { message: 'Address is required' }),
-  city: zod.string().min(1, { message: 'City is required' }),
   email: zod.string().email({ message: 'Valid email is required' }),
   pinCode: zod.string().min(1, { message: 'Pin Code is required' })
 });

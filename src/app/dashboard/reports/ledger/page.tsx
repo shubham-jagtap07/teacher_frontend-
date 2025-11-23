@@ -61,6 +61,9 @@ export default function LedgerPage(): React.JSX.Element {
     message: '',
     severity: 'success' as 'success' | 'error'
   });
+  const [uploadingLedgerId, setUploadingLedgerId] = React.useState<number | null>(null);
+  const [imageModalOpen, setImageModalOpen] = React.useState(false);
+  const [modalImageUrl, setModalImageUrl] = React.useState('');
 
   const showSnackbar = (message: string, severity: 'success' | 'error') => {
     setSnackbar({
@@ -324,7 +327,7 @@ export default function LedgerPage(): React.JSX.Element {
     const fetchData = async () => {
       try {
         // Fetch inventory items
-        const inventoryResponse = await api.get<InventoryItem[]>('/inventory/getAllInventory');
+        const inventoryResponse = await api.get<InventoryItem[]>('/inventory');
         setInventoryItems(inventoryResponse.data);
       } catch (error) {
         console.error('Error fetching inventory data:', error);
@@ -480,7 +483,7 @@ export default function LedgerPage(): React.JSX.Element {
       handleCloseDialog();
       
       // Refresh inventory data
-      const inventoryResponse = await api.get<InventoryItem[]>('/inventory/getAllInventory');
+      const inventoryResponse = await api.get<InventoryItem[]>('/inventory');
       setInventoryItems(inventoryResponse.data);
       
       // Refresh ledger data
@@ -517,6 +520,36 @@ export default function LedgerPage(): React.JSX.Element {
     }
   };
 
+  const handleScreenshotUpload = async (ledgerId: number, event: React.ChangeEvent<HTMLInputElement>) => {
+    if (event.target.files && event.target.files[0] && user?.id) {
+      const file = event.target.files[0];
+      setUploadingLedgerId(ledgerId);
+      try {
+        await ledgerService.updateLedgerScreenshot(ledgerId, file);
+        showSnackbar('Screenshot uploaded successfully', 'success');
+        // Refresh ledger data
+        const teacherId = Number.parseInt(user.id, 10);
+        const ledgersResponse = await ledgerService.getLedgersByTeacherId(teacherId);
+        setLedgers(ledgersResponse);
+      } catch (error) {
+        console.error('Error uploading screenshot:', error);
+        showSnackbar('Failed to upload screenshot', 'error');
+      } finally {
+        setUploadingLedgerId(null);
+      }
+    }
+  };
+
+  const handleViewScreenshot = (url: string) => {
+    setModalImageUrl(url);
+    setImageModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setImageModalOpen(false);
+    setModalImageUrl('');
+  };
+
   if (loading) {
     return (
       <Box component="main" sx={{ flexGrow: 1, py: 8 }}>
@@ -537,6 +570,32 @@ export default function LedgerPage(): React.JSX.Element {
   return (
     <Box component="main" sx={{ flexGrow: 1, py: 8 }}>
       <Container maxWidth="xl">
+        {/* Image Modal */}
+        <Dialog 
+          open={imageModalOpen} 
+          onClose={handleCloseModal}
+          maxWidth="md"
+          fullWidth
+        >
+          <DialogTitle>
+            Payment Screenshot
+          </DialogTitle>
+          <DialogContent>
+            <Box sx={{ display: 'flex', justifyContent: 'center', p: 2 }}>
+              <img 
+                src={modalImageUrl} 
+                alt="Payment Screenshot" 
+                style={{ maxWidth: '100%', height: 'auto', borderRadius: 4 }}
+              />
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleCloseModal} color="primary">
+              Close
+            </Button>
+          </DialogActions>
+        </Dialog>
+
         <Grid container spacing={3}>
           {/* Inventory Items Section */}
           <Grid size={{ xs: 12 }}>
@@ -664,12 +723,35 @@ export default function LedgerPage(): React.JSX.Element {
                                     <Button 
                                       variant="outlined" 
                                       size="small"
-                                      onClick={() => window.open(ledger.paymentScreenshotUrl, '_blank')}
+                                      onClick={() => handleViewScreenshot(ledger.paymentScreenshotUrl)}
                                     >
-                                      View
+                                      View SS
                                     </Button>
                                   ) : (
-                                    'No screenshot'
+                                    <>
+                                      {uploadingLedgerId === ledger.id ? (
+                                        <CircularProgress size={24} />
+                                      ) : (
+                                        <>
+                                          <input
+                                            type="file"
+                                            accept="image/*"
+                                            onChange={(e) => handleScreenshotUpload(ledger.id, e)}
+                                            style={{ display: 'none' }}
+                                            id={`upload-screenshot-${ledger.id}`}
+                                          />
+                                          <label htmlFor={`upload-screenshot-${ledger.id}`}>
+                                            <Button
+                                              variant="outlined"
+                                              size="small"
+                                              component="span"
+                                            >
+                                              Upload SS
+                                            </Button>
+                                          </label>
+                                        </>
+                                      )}
+                                    </>
                                   )}
                                 </TableCell>
                                 <TableCell>

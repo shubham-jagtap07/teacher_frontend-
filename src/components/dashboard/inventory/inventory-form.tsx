@@ -35,6 +35,9 @@ import DialogActions from '@mui/material/DialogActions';
 import CircularProgress from '@mui/material/CircularProgress';
 import Autocomplete from '@mui/material/Autocomplete';
 
+// Add new imports for screenshot functionality
+import { useState } from 'react';
+
 const schema = zod.object({
   itemName: zod.string().min(1, { message: 'Item name is required' }),
   quantity: zod.number().min(1, { message: 'Quantity must be at least 1' }),
@@ -77,11 +80,19 @@ export function InventoryForm(): React.JSX.Element {
   const [purchaseErrors, setPurchaseErrors] = React.useState<Record<string, string>>({});
   const [creatingLedger, setCreatingLedger] = React.useState<boolean>(false);
   const [ledgerTeacher, setLedgerTeacher] = React.useState<TeacherResponseDto | null>(null);
-  const [teacherLedgers, setTeacherLedgers] = React.useState<Array<{ id: number; name: string; quantity: number; perPeicePrice: number; paidPrice: number; createdAt?: string }>>([]);
+  const [teacherLedgers, setTeacherLedgers] = React.useState<Array<{ id: number; name: string; quantity: number; perPeicePrice: number; paidPrice: number; createdAt?: string; paymentScreenshotUrl?: string }>>([]);
   const [ledgerLoading, setLedgerLoading] = React.useState<boolean>(false);
   const [outstandingAmount, setOutstandingAmount] = React.useState<number | null>(null);
   const [outstandingByTeacher, setOutstandingByTeacher] = React.useState<Record<number, number>>({});
   const [outstandingAllLoading, setOutstandingAllLoading] = React.useState<boolean>(false);
+  
+  // Add new state variables for clear payment functionality
+  const [clearPaymentDialogOpen, setClearPaymentDialogOpen] = React.useState(false);
+  const [clearPaymentForm, setClearPaymentForm] = React.useState({ amount: '' });
+  const [clearPaymentErrors, setClearPaymentErrors] = React.useState<Record<string, string>>({});
+  const [clearingPayment, setClearingPayment] = React.useState(false);
+  const [imageModalOpen, setImageModalOpen] = React.useState(false);
+  const [modalImageUrl, setModalImageUrl] = React.useState('');
 
   const {
     control,
@@ -173,6 +184,7 @@ export function InventoryForm(): React.JSX.Element {
           table { width:100%; border-collapse:separate; border-spacing:0; margin-top:12px; }
           th, td { border:1px solid var(--border); padding:10px 12px; font-size:12px; }
           th { text-align:left; background:#f9fafb; }
+          td { padding:10px 12px; border-bottom:1px solid #e2e8f0; }
           td.num { text-align:right; font-variant-numeric: tabular-nums; }
           .totals { margin-top:10px; display:flex; justify-content:flex-end; }
           .totals table { width:auto; }
@@ -231,6 +243,108 @@ export function InventoryForm(): React.JSX.Element {
     win.document.close();
   };
 
+  const handleViewScreenshot = (url: string) => {
+    setModalImageUrl(url);
+    setImageModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setImageModalOpen(false);
+    setModalImageUrl('');
+  };
+
+  // Add clear payment functions
+  const handleOpenClearPayment = async (teacher: TeacherResponseDto) => {
+    // Set the ledger teacher first
+    setLedgerTeacher(teacher);
+    
+    // Fetch the outstanding amount for this teacher
+    try {
+      const outRes = await api.get<string>(`/ledger/outstanding-price/${teacher.id}`);
+      const parsed = Number(outRes?.data ?? 0);
+      const outstanding = Number.isFinite(parsed) ? parsed : 0;
+      setOutstandingAmount(outstanding);
+    } catch (error) {
+      console.error('Failed to fetch outstanding amount', error);
+      setOutstandingAmount(0);
+    }
+    
+    // Reset form and open dialog
+    setClearPaymentForm({ amount: '' });
+    setClearPaymentErrors({});
+    setClearPaymentDialogOpen(true);
+  };
+
+  // Wrapper function for onClick handler
+  const handleClearPaymentClick = (teacher: TeacherResponseDto) => {
+    handleOpenClearPayment(teacher);
+  };
+
+  const validateClearPayment = (): boolean => {
+    const errors: Record<string, string> = {};
+    const amount = parseFloat(clearPaymentForm.amount);
+    
+    if (!clearPaymentForm.amount) {
+      errors.amount = 'Amount is required';
+    } else if (isNaN(amount) || amount <= 0) {
+      errors.amount = 'Amount must be a positive number';
+    } else if (outstandingAmount !== null && amount > outstandingAmount) {
+      errors.amount = `Amount cannot exceed outstanding balance (₹${outstandingAmount.toFixed(2)})`;
+    }
+    
+    setClearPaymentErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handleClearPayment = async () => {
+    if (!ledgerTeacher || !validateClearPayment()) return;
+    
+    try {
+      setClearingPayment(true);
+      const amount = parseFloat(clearPaymentForm.amount);
+      
+      // Call the clear payment API
+      await api.put(`/teachers/${ledgerTeacher.id}/clear-payment`, {
+        amountPaid: amount.toString()
+      });
+      
+      // Close dialog and show success message
+      setClearPaymentDialogOpen(false);
+      await Swal.fire('Success', 'Payment cleared successfully', 'success');
+      
+      // Refresh teacher data
+      await handleSelectTeacherForLedger(null, ledgerTeacher);
+      
+      // Refresh outstanding amounts for all teachers
+      if (teachers.length > 0) {
+        setOutstandingAllLoading(true);
+        try {
+          const results = await Promise.allSettled(
+            teachers.map(async (t) => {
+              const r = await api.get<string>(`/ledger/outstanding-price/${t.id}`);
+              const val = Number(r?.data ?? 0);
+              return { id: t.id, amount: Number.isFinite(val) ? val : 0 };
+            })
+          );
+          const map: Record<number, number> = {};
+          results.forEach((r) => {
+            if (r.status === 'fulfilled') {
+              map[r.value.id] = r.value.amount;
+            }
+          });
+          setOutstandingByTeacher(map);
+        } finally {
+          setOutstandingAllLoading(false);
+        }
+      }
+    } catch (error) {
+      console.error('Error clearing payment:', error);
+      Swal.fire('Error', 'Failed to clear payment', 'error');
+    } finally {
+      setClearingPayment(false);
+    }
+  };
+
   const handleSelectTeacherForLedger = async (_: any, t: TeacherResponseDto | null) => {
     setLedgerTeacher(t);
     setTeacherLedgers([]);
@@ -238,7 +352,8 @@ export function InventoryForm(): React.JSX.Element {
     if (!t) return;
     try {
       setLedgerLoading(true);
-      const res = await api.get<Array<{ id: number; name: string; quantity: number; perPeicePrice: number; paidPrice: number; createdAt?: string }>>(`/ledger/teacher/${t.id}`);
+      // Update the API call to include paymentScreenshotUrl in the response
+      const res = await api.get<Array<{ id: number; name: string; quantity: number; perPeicePrice: number; paidPrice: number; createdAt?: string; paymentScreenshotUrl?: string }>>(`/ledger/teacher/${t.id}`);
       setTeacherLedgers(res.data || []);
       // Fetch outstanding amount for this teacher
       const outRes = await api.get<string>(`/ledger/outstanding-price/${t.id}`);
@@ -520,6 +635,32 @@ export function InventoryForm(): React.JSX.Element {
 
   return (
     <Card>
+      {/* Add Image Modal for screenshot viewing */}
+      <Dialog 
+        open={imageModalOpen} 
+        onClose={handleCloseModal}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle>
+          Payment Screenshot
+        </DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', justifyContent: 'center', p: 2 }}>
+            <img 
+              src={modalImageUrl} 
+              alt="Payment Screenshot" 
+              style={{ maxWidth: '100%', height: 'auto', borderRadius: 4 }}
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCloseModal} color="primary">
+            Close
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <CardHeader title="Manage Inventory" />
       <Divider />
       <CardContent>
@@ -563,6 +704,13 @@ export function InventoryForm(): React.JSX.Element {
             <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
               <Button size="small" variant="outlined" onClick={handleExportTeacherLedgerCsv}>Download CSV</Button>
               <Button size="small" variant="contained" onClick={handleExportTeacherLedgerPdf}>Download PDF</Button>
+              <Button size="small" variant="contained" color="success" onClick={() => {
+                if (ledgerTeacher) {
+                  handleClearPaymentClick(ledgerTeacher);
+                }
+              }}>
+                Clear Payment
+              </Button>
             </Stack>
             <Box sx={{ overflowX: 'auto' }}>
               <Table sx={{ minWidth: 700 }}>
@@ -576,6 +724,7 @@ export function InventoryForm(): React.JSX.Element {
                     <TableCell>Total (₹)</TableCell>
                     <TableCell>Date</TableCell>
                     <TableCell>Receipt</TableCell>
+                    <TableCell>Payment Screenshot</TableCell>  {/* Add this new column */}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -597,6 +746,15 @@ export function InventoryForm(): React.JSX.Element {
                         <TableCell>{(l as any).date ? new Date((l as any).date).toLocaleDateString() : (l as any).createdAt ? new Date((l as any).createdAt).toLocaleDateString() : '-'}</TableCell>
                         <TableCell>
                           <Button size="small" variant="outlined" onClick={() => handleDownloadReceiptPdf(l)}>Receipt PDF</Button>
+                        </TableCell>
+                        <TableCell>
+                          {l.paymentScreenshotUrl ? (
+                            <Button size="small" variant="outlined" onClick={() => handleViewScreenshot(l.paymentScreenshotUrl!)}>
+                              View
+                            </Button>
+                          ) : (
+                            <Typography variant="body2">Not Uploaded</Typography>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))
@@ -631,7 +789,7 @@ export function InventoryForm(): React.JSX.Element {
                   <TableCell>Name</TableCell>
                   <TableCell>Email</TableCell>
                   <TableCell>Outstanding (₹)</TableCell>
-                  <TableCell align="right">Action</TableCell>
+                  <TableCell align="center">Actions</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -654,14 +812,25 @@ export function InventoryForm(): React.JSX.Element {
                           `₹${Number(outstandingByTeacher[t.id] ?? 0).toFixed(2)}`
                         )}
                       </TableCell>
-                      <TableCell align="right">
-                        <Button
-                          size="small"
-                          variant={selectedTeacher?.id === t.id ? 'contained' : 'outlined'}
-                          onClick={() => handleSelectTeacher(t)}
-                        >
-                          {selectedTeacher?.id === t.id ? 'Selected' : 'Select'}
-                        </Button>
+                      <TableCell align="center">
+                        <Stack direction="row" spacing={1} justifyContent="center">
+                          <Button
+                            size="small"
+                            variant={selectedTeacher?.id === t.id ? 'contained' : 'outlined'}
+                            onClick={() => handleSelectTeacher(t)}
+                          >
+                            {selectedTeacher?.id === t.id ? 'Selected' : 'Select'}
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="contained"
+                            color="success"
+                            onClick={() => handleClearPaymentClick(t)}
+                          >
+                            Clear Payment
+                          </Button>
+
+                        </Stack>
                       </TableCell>
                     </TableRow>
                   ))
@@ -780,6 +949,7 @@ export function InventoryForm(): React.JSX.Element {
                       margin="normal"
                     />
                   </Grid>
+                  
                   <Grid size={{ xs: 12 }}>
                     <Typography variant="body2" sx={{ mt: 1, fontWeight: 600 }}>
                       Total Price: ₹{(() => {
@@ -797,6 +967,70 @@ export function InventoryForm(): React.JSX.Element {
             <Button onClick={() => setPurchaseDialogOpen(false)} disabled={creatingLedger}>Cancel</Button>
             <Button onClick={handleCreateLedger} variant="contained" disabled={creatingLedger}>
               {creatingLedger ? <CircularProgress size={20} /> : 'Create Purchase'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+        
+        {/* Clear Payment Dialog */}
+        <Dialog open={clearPaymentDialogOpen} onClose={() => setClearPaymentDialogOpen(false)} maxWidth="xs" fullWidth>
+          <DialogTitle>Clear Payment</DialogTitle>
+          <DialogContent>
+            <Box sx={{ pt: 1 }}>
+              <Typography variant="subtitle2" sx={{ mb: 2 }}>
+                Outstanding Amount: <strong>₹{outstandingAmount !== null ? outstandingAmount.toFixed(2) : '0.00'}</strong>
+              </Typography>
+              
+              <Grid container spacing={2}>
+                <Grid size={{ xs: 12 }}>
+                  <TextField
+                    fullWidth
+                    label="Amount to Clear"
+                    type="number"
+                    value={clearPaymentForm.amount}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setClearPaymentForm({ amount: value });
+                      
+                      // Clear error when user starts typing
+                      if (clearPaymentErrors.amount) {
+                        setClearPaymentErrors({});
+                      }
+                    }}
+                    error={!!clearPaymentErrors.amount}
+                    helperText={clearPaymentErrors.amount}
+                    inputProps={{ 
+                      min: 0, 
+                      step: 0.01, 
+                      max: outstandingAmount || undefined 
+                    }}
+                    margin="normal"
+                  />
+                </Grid>
+                
+                {/* Show calculations when amount is entered */}
+                {clearPaymentForm.amount && !isNaN(parseFloat(clearPaymentForm.amount)) && (
+                  <Grid size={{ xs: 12 }}>
+                    <Typography variant="body2" sx={{ mt: 1, fontWeight: 600 }}>
+                      Calculation:
+                    </Typography>
+                    <Typography variant="body2" sx={{ mt: 0.5 }}>
+                      Outstanding: ₹{outstandingAmount !== null ? outstandingAmount.toFixed(2) : '0.00'}
+                    </Typography>
+                    <Typography variant="body2">
+                      Amount to Clear: ₹{parseFloat(clearPaymentForm.amount).toFixed(2)}
+                    </Typography>
+                    <Typography variant="body2" sx={{ mt: 1, fontWeight: 600 }}>
+                      Remaining Balance: ₹{outstandingAmount !== null ? (outstandingAmount - parseFloat(clearPaymentForm.amount)).toFixed(2) : '0.00'}
+                    </Typography>
+                  </Grid>
+                )}
+              </Grid>
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setClearPaymentDialogOpen(false)} disabled={clearingPayment}>Cancel</Button>
+            <Button onClick={handleClearPayment} variant="contained" color="success" disabled={clearingPayment}>
+              {clearingPayment ? <CircularProgress size={20} /> : 'Clear Payment'}
             </Button>
           </DialogActions>
         </Dialog>
