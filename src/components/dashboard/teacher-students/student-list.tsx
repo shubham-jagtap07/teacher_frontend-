@@ -22,8 +22,9 @@ import Select from '@mui/material/Select';
 import MenuItem from '@mui/material/MenuItem';
 import FormControl from '@mui/material/FormControl';
 import InputLabel from '@mui/material/InputLabel';
-import { PencilIcon, TrashIcon, MagnifyingGlass } from '@phosphor-icons/react/dist/ssr';
+import { PencilIcon, TrashIcon, MagnifyingGlass, DownloadSimple } from '@phosphor-icons/react/dist/ssr';
 import Swal from 'sweetalert2';
+import ExcelJS from 'exceljs';
 import apiClient from '@/services/api';
 import { EditStudentForm } from './edit-student-form';
 import eventEmitter from '@/lib/events';
@@ -82,8 +83,7 @@ export function StudentList(): React.JSX.Element {
   const [students, setStudents] = React.useState<Student[]>([]);
   const [filteredStudents, setFilteredStudents] = React.useState<Student[]>([]);
   const [teacherId, setTeacherId] = React.useState<number | null>(null);
-  const [page, setPage] = React.useState(0);
-  const [rowsPerPage, setRowsPerPage] = React.useState(5);
+
   const [loading, setLoading] = React.useState(true);
   const [editingStudent, setEditingStudent] = React.useState<Student | null>(null);
   const [searchTerm, setSearchTerm] = React.useState('');
@@ -148,7 +148,6 @@ export function StudentList(): React.JSX.Element {
     }
     
     setFilteredStudents(result);
-    setPage(0); // Reset to first page when filtering
   }, [students, statusFilter, enrollmentTypeFilter, searchTerm]);
 
   // Listen for student creation and update events
@@ -229,8 +228,6 @@ export function StudentList(): React.JSX.Element {
           // Remove the deleted student from the state immediately
           setStudents(prevStudents => prevStudents.filter(student => student.id !== studentId));
           setFilteredStudents(prevStudents => prevStudents.filter(student => student.id !== studentId));
-          // Also update the visible rows if necessary
-          setPage(0); // Reset to first page to avoid empty pages
           Swal.fire(
             'Deleted!',
             'Student has been deleted.',
@@ -265,14 +262,150 @@ export function StudentList(): React.JSX.Element {
     }
   };
 
-  const handleChangePage = (event: unknown, newPage: number) => {
-    setPage(newPage);
+  // Export students to Excel
+  const exportToExcel = async () => {
+    try {
+      // Create a new workbook
+      const workbook = new ExcelJS.Workbook();
+      
+      // Create a worksheet
+      const worksheet = workbook.addWorksheet('Students');
+      
+      // Define columns
+      worksheet.columns = [
+        { header: 'ID', key: 'id', width: 10 },
+        { header: 'Enrollment Type', key: 'enrollMeantType', width: 15 },
+        { header: 'First Name', key: 'firstName', width: 15 },
+        { header: 'Middle Name', key: 'middleName', width: 15 },
+        { header: 'Last Name', key: 'lastName', width: 15 },
+        { header: 'Gender', key: 'gender', width: 10 },
+        { header: 'WhatsApp Number', key: 'whatsappNumber', width: 15 },
+        { header: 'Date of Birth', key: 'dob', width: 15 },
+        { header: 'Admission Date', key: 'addmissionDate', width: 15 },
+        { header: 'Standard', key: 'std', width: 10 },
+        { header: 'Current Level', key: 'currentLevel', width: 15 },
+        { header: 'Center', key: 'center', width: 15 },
+        { header: 'State', key: 'state', width: 15 },
+        { header: 'District', key: 'district', width: 15 },
+        { header: 'Address', key: 'address', width: 20 },
+        { header: 'City', key: 'city', width: 15 },
+        { header: 'Email', key: 'email', width: 20 },
+        { header: 'Country', key: 'country', width: 15 },
+        { header: 'Taluka', key: 'taluka', width: 15 },
+        { header: 'Teacher ID', key: 'teacherId', width: 10 },
+        { header: 'Teacher First Name', key: 'teacherFirstName', width: 15 },
+        { header: 'Teacher Last Name', key: 'teacherLastName', width: 15 },
+        { header: 'Teacher Email', key: 'teacherEmail', width: 20 },
+        { header: 'Status', key: 'status', width: 10 },
+      ];
+      
+      // Add filtered students data to the worksheet
+      filteredStudents.forEach((student, index) => {
+        const row = worksheet.getRow(index + 2); // +2 because of header row
+        
+        // Set cell values
+        row.values = [
+          student.id,
+          student.enrollMeantType,
+          student.firstName,
+          student.middleName,
+          student.lastName,
+          student.gender,
+          student.whatsappNumber,
+          student.dob,
+          student.addmissionDate,
+          student.std,
+          student.currentLevel,
+          student.center,
+          student.state,
+          student.district,
+          student.address,
+          student.city,
+          student.email,
+          student.country,
+          student.taluka,
+          student.teacherId,
+          student.teacherFirstName,
+          student.teacherLastName,
+          student.teacherEmail,
+          student.status,
+        ];
+        
+        // Apply styles to header row
+        if (index === 0) {
+          const headerRow = worksheet.getRow(1);
+          headerRow.font = { bold: true };
+          headerRow.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FFE0E0E0' },
+          };
+          headerRow.border = {
+            top: { style: 'thin' },
+            left: { style: 'thin' },
+            bottom: { style: 'thin' },
+            right: { style: 'thin' },
+          };
+        }
+        
+        // Apply border to data rows
+        row.border = {
+          top: { style: 'thin' },
+          left: { style: 'thin' },
+          bottom: { style: 'thin' },
+          right: { style: 'thin' },
+        };
+      });
+      
+      // Auto-fit column widths
+      worksheet.columns.forEach(column => {
+        let maxLength = 0;
+        column.eachCell?.({ includeEmpty: true }, (cell) => {
+          const columnLength = cell.value ? cell.value.toString().length : 10;
+          if (columnLength > maxLength) {
+            maxLength = columnLength;
+          }
+        });
+        column.width = Math.min(maxLength < 10 ? 10 : maxLength, 50); // Max width of 50
+      });
+      
+      // Generate buffer
+      const buffer = await workbook.xlsx.writeBuffer();
+      
+      // Create a Blob from the buffer
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      
+      // Create a temporary link element to trigger download
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `students-list-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      
+      // Clean up
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      
+      // Show success message
+      Swal.fire({
+        title: 'Success!',
+        text: 'Students list exported to Excel successfully.',
+        icon: 'success',
+        confirmButtonText: 'OK'
+      });
+    } catch (error) {
+      console.error('Error exporting to Excel:', error);
+      Swal.fire({
+        title: 'Error!',
+        text: 'Failed to export students list to Excel. Please try again.',
+        icon: 'error',
+        confirmButtonText: 'OK'
+      });
+    }
   };
 
-  const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setRowsPerPage(Number.parseInt(event.target.value, 10));
-    setPage(0);
-  };
+
 
   // Handle competition selection for a student
   const handleCompetitionChange = (studentId: number, competitionId: number) => {
@@ -315,13 +448,7 @@ export function StudentList(): React.JSX.Element {
     }
   };
 
-  // Avoid a layout jump when reaching the last page with empty rows.
-  const emptyRows = page > 0 ? Math.max(0, (1 + page) * rowsPerPage - filteredStudents.length) : 0;
-
-  const visibleRows = React.useMemo(
-    () => filteredStudents.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage),
-    [filteredStudents, page, rowsPerPage],
-  );
+  const visibleRows = filteredStudents;
 
   if (loading) {
     return (
@@ -391,6 +518,16 @@ export function StudentList(): React.JSX.Element {
             >
               Vedic Math
             </Button>
+            
+            {/* Export to Excel Button */}
+            <Button
+              variant="contained"
+              color="primary"
+              onClick={exportToExcel}
+              startIcon={<DownloadSimple weight="fill" />}
+            >
+              Export to Excel
+            </Button>
           </Stack>
           
           {/* Search Field */}
@@ -421,6 +558,7 @@ export function StudentList(): React.JSX.Element {
                 <TableCell>Contact</TableCell>
                 <TableCell>D.O.B</TableCell>
                 <TableCell>Status</TableCell>
+                <TableCell>Address</TableCell>
                 {/* <TableCell>Assign Competition</TableCell> */}
                 <TableCell>Teacher Name</TableCell>
                 <TableCell>Actions</TableCell>
@@ -500,6 +638,8 @@ export function StudentList(): React.JSX.Element {
                         </Button>
                       </Stack>
                     </TableCell> */}
+                    <TableCell>{student.address}</TableCell>
+                    
                     <TableCell>{student.teacherFirstName} {student.teacherLastName}</TableCell>
                     <TableCell>
                       <Stack direction="row" spacing={1}>
@@ -520,23 +660,10 @@ export function StudentList(): React.JSX.Element {
                   </TableRow>
                 );
               })}
-              {emptyRows > 0 && (
-                <TableRow style={{ height: 53 * emptyRows }}>
-                  <TableCell colSpan={9} />
-                </TableRow>
-              )}
             </TableBody>
           </Table>
         </Box>
-        <TablePagination
-          component="div"
-          count={filteredStudents.length}
-          onPageChange={handleChangePage}
-          onRowsPerPageChange={handleChangeRowsPerPage}
-          page={page}
-          rowsPerPage={rowsPerPage}
-          rowsPerPageOptions={[5, 10, 25]}
-        />
+
       </CardContent>
     </Card>
   );

@@ -28,6 +28,7 @@ export const paths = {
     inventory: '/dashboard/inventory',
     enquiries: '/dashboard/enquiries',
     competitionReport: '/dashboard/admin/competition-report',
+    adminStudentMarks: '/dashboard/admin-student-marks',
   },
   errors: { notFound: '/errors/not-found' },
 } as const;

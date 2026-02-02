@@ -46,6 +46,8 @@ export const adminNavItems = [
   { key: 'enquiries', title: 'Enquiry', href: paths.dashboard.enquiries, icon: 'chat-circle-text' },
   { key: 'competition', title: 'Manage Competitions', href: paths.dashboard.competition, icon: 'trophy' },
   { key: 'competition-report', title: 'Competition Report', href: paths.dashboard.competitionReport, icon: 'file-text' },
+  { key: 'admin-student-marks', title: 'Student Marks', href: paths.dashboard.adminStudentMarks, icon: 'chart-line' }
+
 ] satisfies NavItemConfig[];
 
 
