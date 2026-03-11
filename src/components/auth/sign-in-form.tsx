@@ -236,7 +236,7 @@ export function SignInForm(): React.JSX.Element {
               textShadow: '0 4px 18px rgba(197, 193, 193, 0.55)',
             }}
           >
-            VERTEX ABACUS ACADEMY
+            
           </Typography>
         </Box>
         <Paper elevation={10} sx={{

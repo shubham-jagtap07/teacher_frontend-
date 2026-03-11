@@ -477,7 +477,7 @@ export function InventoryForm(): React.JSX.Element {
         <div class="header">
           <img class="logo" src="${logoUrl}" alt="Logo" />
           <div class="headtext">
-            <h1 class="title">Vertex Abacus</h1>
+            <h1 class="title">Teacher Management System</h1>
             <div class="subtitle">Generated on ${generatedAt}</div>
           </div>
         </div>

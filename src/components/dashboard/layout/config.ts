@@ -28,7 +28,7 @@ export const teacherNavItems = [
     href: paths.dashboard.reports, 
     icon: 'file-text',
     items: [
-      { key: 'certificate', title: 'Certificate', href: paths.dashboard.reports + '/certificate' },
+      // { key: 'certificate', title: 'Certificate', href: paths.dashboard.reports + '/certificate' },
       { key: 'ledger', title: 'Ledger Report', href: paths.dashboard.ledgerReport }
     ]
   },
